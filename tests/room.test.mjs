@@ -30,3 +30,8 @@ test('补位、中途加入替下投影、快照重连、掉线托管、结算�
 });
 test('乱填的机体、驾驶者和指令不会弄崩房间', () => { const a = new Peer('丁方', '__proto__', 0); assert.match(a.err, /机体/); const b = new Peer('戊方', 'dengxin', 1); b.ws.room.seats.get(b.ws).pilot = ''; const r = [...raid._rooms][0]; tick(r, 40); for (const o of [['__proto__', 0], ['constructor'], [], ['move', 1e99, 'x', NaN, null, 7, {}]]) b.say({ k: 'o', o }); b.say({ k: 'c', c: ['a', null, 99, 1e9, -5, 99] }); b.say({ k: 'd', d: 9 }); tick(r, 200); assert.ok(r.B.status === 'run' && !r.closed); assert.equal(b.bad, 0); b.say({ k: 'leave' }); assert.equal(raid._rooms.size, 0); });
 test('没有的机体不能参战', () => { const a = new Peer('丙方', 'sichen_not_exist', 0); assert.match(a.err, /机体/); assert.equal(raid._rooms.size, 0); });
+test('手操指令到达后真的开火：有伤害、会升温；松手就停', () => {
+  for (const r of [...raid._rooms]) { r.closed = 1; raid._rooms.delete(r); } const a = new Peer('己方', 'dengxin', 0), r = [...raid._rooms][0]; tick(r, 32); const me = () => r.B.units.find((u) => u.id === a.you);
+  tick(r, 60); assert.equal(r.B.dmg[me().slot] || 0, 0, '没下指令时不该开火'); const boss = r.B.units.find((u) => u.kind === 'boss'); assert.ok(boss, '首领应当已经登场'); a.say({ k: 'c', c: [0, 0.6, -1, 1, boss.id, -1] }); let peak = 0; for (let i = 0; i < 150; i++) { tick(r, 1); peak = Math.max(peak, me().heat); } const d = r.B.dmg[me().slot] || 0; assert.ok(d > 0, '开火后要有伤害'); assert.ok(peak > 5, '开火要升温，最高只有 ' + peak);
+  a.say({ k: 'c', c: [0, 0, -1, 0, 0, -1] }); tick(r, 90); const e = r.B.dmg[me().slot]; tick(r, 90); assert.equal(r.B.dmg[me().slot], e, '松手后不该继续开火'); assert.equal(a.bad, 0); assert.equal(hashState(a.B), hashState(r.B));
+});

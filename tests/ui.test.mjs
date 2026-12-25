@@ -10,7 +10,7 @@ globalThis.fetch = async (url, o) => {
   const name = url.replace('./api/', ''), b = JSON.parse(o.body), id = name === 'session' ? 0 : db.findByCode(o.headers['x-code']); calls.push(name);
   try { if (name === 'battle/sweep') { const p = touch(id); return { status: 200, json: async () => ({ ok: 1, now: Date.now(), test: true, p, sum: { runs: 2, wins: 1, xp: 90, coin: 100, steel: 5, ember: 1, pages: 1, mats: { wumian: 2 }, items: [p.items[0]], up: 1, over: 2 } }) }; } const r = await routes[name](id, b); return { status: 200, json: async () => JSON.parse(JSON.stringify(r)) }; } catch (e) { if (!(e instanceof Bad)) errors.push(name + ' ' + e.stack); return { status: e.code || 500, json: async () => ({ ok: 0, m: e.message }) }; }
 };
-globalThis.WebSocket = class { constructor() { this.readyState = 0; } send() {} close() {} };
+let ws; globalThis.WebSocket = class { constructor() { this.readyState = 1; this.sent = []; ws = this; } send(s) { this.sent.push(JSON.parse(s)); } close() { this.shut = 1; } };
 process.on('unhandledRejection', (e) => errors.push('未处理 ' + (e?.stack || e)));
 
 const base = '../public/src/', { G } = await import(base + 'game.js'), net = await import(base + 'net.js'), shell = await import(base + 'ui/shell.js'), result = await import(base + 'ui/result.js');
@@ -53,4 +53,9 @@ test('结算窗口：赢、输、首通、离线', async () => {
   const { STAGE } = await import('../shared/stages.js'), p = net.S.p, g = { win: true, lit: true, first: true, xp: 400, coin: 90, steel: 40, ember: 5, pages: 6, mats: { wumian: 5 }, items: p.items.slice(0, 3), frames: ['lianghuo'], pilots: ['peijiuheng'], bps: ['relic.wumian'], up: 1, over: 0 };
   result.result(STAGE['1-5'], { res: { win: true, t: 3000, dmg: { 0: 1000, 1: 500 }, taken: { 0: 30 }, broken: 2 }, gain: g }, { opt: {}, close() {} }); assert.match(text(), /1,500/); assert.match(text(), /裴九衡/); check('赢'); closeAll();
   result.result(STAGE['8-6'], { res: { win: false, why: '全队失去行动能力', t: 900, dmg: {}, taken: {}, broken: 0 }, gain: { xp: 8, up: 0 } }, { opt: {}, close() {} }); assert.match(text(), /全队失去行动能力/); assert.match(text(), /拆下部位 0/, '数字 0 也要显示出来'); check('输'); closeAll(); result.offline({ h: 24, real: 30, stage: '3-4', xp: 10, coin: 10, steel: 1, ember: 1, pages: 3, items: [], up: 0 }); assert.match(text(), /24:00:00/); check('离线'); closeAll(); shell.unmount();
+});
+test('世界首领：候场、开打、收场', async () => {
+  let o = null; G.battle = async (x) => { o = x; }; closeAll(); await G.go('raid'); await idle(); body.querySelectorAll('.pane button').find((b) => b.textContent === '加入战斗').click(); await idle(); const say = (m) => ws.onmessage({ data: JSON.stringify(m) }); ws.onopen?.(); say({ k: 'hi' }); assert.equal(ws.sent.at(-1).k, 'join');
+  say({ k: 'lobby', left: 7, seats: [['试灯人', 'dengxin', 0], ['补船人', 'shuange', 2]] }); assert.match(text(), /候场 7 秒/); assert.match(text(), /补船人/); check('候场'); say({ k: 'go', init: { stage: {} }, you: 3 }); await idle(); assert.equal(o.you, 3); assert.match(o.title, /世界首领/); assert.ok(o.net);
+  o.onEnd({ k: 'end', win: true, share: 1, mine: 0.42, rank: [['试灯人', 'dengxin', 42], ['补船人', 'shuange', 0]], gain: { xp: 900, coin: 300, steel: 20, ember: 3, pages: 0, mats: { wumian: 4 }, items: net.S.p.items.slice(0, 2), up: 0, over: 0 } }); assert.match(text(), /这一队打掉了 100% 的首领，你的伤害占 42%/); assert.match(text(), /补船人.*0%/); assert.ok(ws.shut); check('收场'); closeAll();
 });

@@ -61,7 +61,9 @@ function loop(t) {
 }
 async function boot() {
   try { G.E = window.__E = new Engine($('gl'), opts().quality); } catch (e) { console.error(e); $('boot').textContent = '这个浏览器开不了 WebGL 2。换一个新版的 Chrome、Edge、Firefox 或 Safari 试试。'; return; }
-  G.E.onresize = () => { G.sess?.view.size(); }; newNight(); requestAnimationFrame(loop); let r = null;
+  // 菜单里左右拖动空白处，机库里的机体跟着转
+  let px = null; const cv = G.E.canvas, up = () => { px = null; }; cv.addEventListener('pointerdown', (e) => { if (!G.sess) px = e.clientX; }); addEventListener('pointermove', (e) => { if (px === null) return; G.night?.drag(e.clientX - px); px = e.clientX; }); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+  G.E.onresize = () => { G.sess?.view.size(); G.sess?.hud?.stack(); }; newNight(); requestAnimationFrame(loop); let r = null;
   if (S.code) try { r = await login({ code: S.code }); } catch (e) { if (e.code !== 401) { $('boot').textContent = e.message; setTimeout(boot2, 4000); return; } S.code = ''; store.del('code'); }
   $('boot').remove(); if (r) begin(r); else title(root, begin);
 }

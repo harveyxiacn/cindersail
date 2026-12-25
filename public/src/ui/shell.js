@@ -8,7 +8,7 @@ import { openHelp } from './help.js';
 import { sfx } from '../audio.js';
 
 export const TABS = [['home', '夜原'], ['map', '战役'], ['hangar', '机库'], ['dock', '船坞'], ['tower', '高塔'], ['raid', '首领']];
-export const phone = () => innerWidth <= 860;
+export const phone = () => innerWidth <= 860 && innerHeight > 520; // 竖屏手机；横屏用左右分栏
 let el, top, nav, main, side, off, timer;
 
 export const clock = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)), p = (n) => String(n).padStart(2, '0'); return s >= 3600 ? `${Math.floor(s / 3600)}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}` : `${Math.floor(s / 60)}:${p(s % 60)}`; };
@@ -25,7 +25,7 @@ export const mounted = () => !!el;
 function bar() {
   const p = S.p; if (!el || !p) return; const cap = glowCap(p);
   fill(top, h('button.me', { onclick: () => openSettings(), 'aria-label': '设置与存档' }, h('span.seal', '塔'), h('span', h('b', p.name), h('i', '等级 ', h('em', p.lv)), h('span.xp', h('i', { style: { transform: `scaleX(${p.lv >= MAX_LV ? 1 : p.xp / need(p.lv)})` } })))),
-    h('div.res', h('button.glow', { onclick: glowInfo }, h('i', '余辉'), h('b', p.glow), h('s', '/' + cap)), Object.entries(RES).map(([k, [n, d]]) => h('button', { onclick: () => modal(n, h('p', d + '。现在有 ' + p[k].toLocaleString('en-US') + '。'), [['好', null, 'pri']]) }, h('i', n), h('b', fmt(p[k]))))),
+    h('div.res', h('button.glow', { onclick: glowInfo }, h('i', '余辉'), h('span', h('b', p.glow), h('s', '/' + cap))), Object.entries(RES).map(([k, [n, d]]) => h('button', { onclick: () => modal(n, h('p', d + '。现在有 ' + p[k].toLocaleString('en-US') + '。'), [['好', null, 'pri']]) }, h('i', n), h('b', fmt(p[k]))))),
     h('div.tools', S.test && h('button.btn.sm', { onclick: testPanel }, '测试工具'), h('button.btn.sm', { onclick: openHelp }, '玩法'), h('button.btn.sm', { onclick: () => openSettings() }, '设置')));
   fill(nav, TABS.map(([k, n]) => h('button' + (G.screen === k ? '.on' : ''), { onclick: () => { if (G.screen !== k) { sfx('ui2'); G.go(k); } }, 'aria-current': G.screen === k ? 'page' : null }, n)));
 }

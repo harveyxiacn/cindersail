@@ -44,7 +44,7 @@ export class Night {
   // 站出来的机体：一台居中，三台成排
   squad(ids) {
     const key = ids.join(); if (key === this.key) return; this.key = key; for (const a of this.act) a.a.dispose(); const n = ids.length;
-    this.act = ids.map((id, i) => ({ id, a: new Actor(this.E.scene, buildMech(id, mechPal(id, this.P)), { heat: 0.35 }), x: n === 1 ? 0 : [1.5, -10.5, 13][i], z: n === 1 ? 0 : [-3, 5, 7][i], yaw: Math.PI + (n === 1 ? 0.35 : [0.18, -0.12, 0.42][i]), u: { alive: true, act: 'idle', at: 0, ad: 1, vx: 0, vz: 0, heat: 40, b: {}, v: { combo: 0 } }, ph: i * 2.1 }));
+    this.act = ids.map((id, i) => ({ id, a: new Actor(this.E.scene, buildMech(id, mechPal(id, this.P)), { heat: 0.35 }), x: n === 1 ? 0 : [1, -10.5, 11.5][i], z: n === 1 ? 0 : [-3, 5, 7][i], yaw: Math.PI + (n === 1 ? 0.35 : [0.18, -0.12, 0.42][i]), u: { alive: true, act: 'idle', at: 0, ad: 1, vx: 0, vz: 0, heat: 40, b: {}, v: { combo: 0 } }, ph: i * 2.1 }));
   }
   showBoss(id) { if (this.bossId === id) return; this.boss?.dispose(); this.boss = null; this.bossId = id; if (!id) return; const D = BOSSES[id]; this.boss = new Actor(this.E.scene, buildFoe(D.model || id, foePal(this.P)), { heat: 0.9 }); this.bossD = D; }
   look(v, cut) { if (this.view !== v) this.spin = 0; this.view = v; if (v !== 'raid') this.showBoss(''); if (cut) this.cut = true; }
@@ -53,7 +53,7 @@ export class Night {
   drag(dx) { this.spin += dx * 0.009; }
   frame(dt) {
     dt = Math.min(dt, 0.1); this.t += dt; const E = this.E, c = E.cam, [p, l, f] = VIEWS[this.view] || VIEWS.home, k = this.cut ? 1 : 1 - Math.exp(-dt * 3.4); this.cut = false;
-    const P = V(p), L = V(l), narrow = Math.max(1, Math.min(1.9, (this.view === 'home' || this.view === 'hangar' ? 1.05 : 0.8) / Math.max(0.3, c.aspect * (this.want[2] ?? 1)))); P.sub(L).multiplyScalar(narrow).add(L); P.x += Math.sin(this.t * 0.16) * 0.9; P.y = Math.max(3, P.y + Math.sin(this.t * 0.21) * 0.4);
+    const P = V(p), L = V(l), narrow = Math.max(1, Math.min(2.3, (this.view === 'home' ? 1.25 : 0.8) / Math.max(0.3, c.aspect * (this.want[2] ?? 1)))); P.sub(L).multiplyScalar(narrow).add(L); P.x += Math.sin(this.t * 0.16) * 0.9; P.y = Math.max(3, P.y + Math.sin(this.t * 0.21) * 0.4);
     this.pos.lerp(P, k); this.at.lerp(L, k); this.fov += (f - this.fov) * k; for (const i of [0, 1]) this.off[i] += (this.want[i] - this.off[i]) * k;
     c.position.copy(this.pos); c.lookAt(this.at); c.fov = this.fov; c.setViewOffset(E.w, E.h, -this.off[0], -this.off[1], E.w, E.h);
     for (const a of this.act) { a.u.heat = 42 + Math.sin(this.t * 0.5 + a.ph) * 22; const show = this.view !== 'raid' && this.view !== 'title'; a.a.root.visible = show; if (show) a.a.frame(a.u, a.x, 0, a.z, a.yaw + (this.act.length === 1 ? this.spin : 0), dt, 1); }

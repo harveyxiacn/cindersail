@@ -12,11 +12,12 @@ import { openStory } from './story.js';
 let vol = 0, sel = '';
 export function map(id) {
   const p = S.p; if (id && STAGE[id]) { sel = id; vol = STAGE[id].vol; } if (!vol) { const f = frontier(p); sel = f.id; vol = f.vol; }
-  G.night.squad(p.squad); G.night.place(vol); G.night.look('map'); show(list(), detail(), { cls: 'maps' }); if (id && phone()) document.querySelector('.side').classList.add('open');
+  G.night.squad(p.squad); G.night.place(vol); G.night.look('map'); show(list(), detail(), { cls: 'maps' }); peek(); if (id && phone()) document.querySelector('.side').classList.add('open');
 }
+const peek = () => requestAnimationFrame(() => document.querySelector('.vols .on')?.scrollIntoView?.({ block: 'nearest', inline: 'center' }));
 function list() {
   const p = S.p, v = VOLUMES[vol - 1], open = (n) => unlocked(p, n + '-1');
-  return [h('div.vols', { role: 'tablist', 'aria-label': '卷' }, VOLUMES.map((q) => { const n = STAGES.filter((s) => s.vol === q.id && cleared(p, s.id)).length; return h('button' + (q.id === vol ? '.on' : ''), { role: 'tab', 'aria-selected': q.id === vol, disabled: !open(q.id), onclick: () => { vol = q.id; const L = STAGES.filter((s) => s.vol === vol); sel = (L.find((s) => unlocked(p, s.id) && !cleared(p, s.id)) || L[0]).id; G.night.place(vol); G.night.squad(p.squad); setMain(list()); setSide(detail()); } }, h('i', NUM[q.id]), h('b', q.n), h('s', open(q.id) ? n + '/6' : '未到')); })),
+  return [h('div.vols', { role: 'tablist', 'aria-label': '卷' }, VOLUMES.map((q) => { const n = STAGES.filter((s) => s.vol === q.id && cleared(p, s.id)).length; return h('button' + (q.id === vol ? '.on' : ''), { role: 'tab', 'aria-selected': q.id === vol, disabled: !open(q.id), onclick: () => { vol = q.id; const L = STAGES.filter((s) => s.vol === vol); sel = (L.find((s) => unlocked(p, s.id) && !cleared(p, s.id)) || L[0]).id; G.night.place(vol); G.night.squad(p.squad); setMain(list()); setSide(detail()); peek(); } }, h('i', NUM[q.id]), h('b', q.n), h('s', open(q.id) ? n + '/6' : '未到')); })),
     h('div.vol', h('h1', v.n), h('p', v.tone), h('p.rule-line', h('b', RULES[v.rule].n), RULES[v.rule].d)),
     h('ol.route', STAGES.filter((s) => s.vol === vol).map((s) => { const ok = unlocked(p, s.id), c = cleared(p, s.id); return h('li' + (c ? '.done' : ok ? '.now' : '.shut') + (s.kind === 'boss' ? '.boss-row' : ''), h('button' + (s.id === sel ? '.on' : ''), { disabled: !ok, onclick: () => { sel = s.id; setMain(list()); setSide(detail(), true); } }, h('i', s.id), h('b', s.n), kindTag(s), h('em', s.lv + ' 级'))); }))];
 }

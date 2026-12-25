@@ -8,7 +8,7 @@ export function h(tag, props, ...kids) {
 export function add(e, kids) { for (const k of kids.flat(9)) if (k != null && k !== false) e.append(k instanceof Node ? k : document.createTextNode(String(k))); return e; }
 export const fill = (e, ...kids) => { e.replaceChildren(); return add(e, kids); };
 export const $ = (s, r = document) => r.querySelector(s);
-export const fmt = (n) => { n = Math.round(n); return n >= 1e8 ? (n / 1e8).toFixed(1) + '亿' : n >= 1e5 ? (n / 1e4).toFixed(n >= 1e6 ? 0 : 1) + '万' : n.toLocaleString('en-US'); };
+export const fmt = (n) => { n = Math.round(n); return n >= 1e8 ? (n / 1e8).toFixed(1) + '亿' : n >= 1e5 ? (n / 1e4).toFixed(n >= 1e6 ? 0 : 1).replace(/\.0$/, '') + '万' : n.toLocaleString('en-US'); };
 export const store = { get(k, d) { try { const v = localStorage.getItem('cindersail.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { localStorage.setItem('cindersail.' + k, JSON.stringify(v)); } catch { /* 隐私模式下存不了就算了 */ } }, del(k) { try { localStorage.removeItem('cindersail.' + k); } catch { /* 同上 */ } } };
 let box; export function toast(s, bad) { box ||= document.body.appendChild(h('div.toasts', { role: 'status', 'aria-live': 'polite' })); const e = h('div.toast' + (bad ? '.bad' : ''), s); box.append(e); setTimeout(() => e.classList.add('out'), 2600); setTimeout(() => e.remove(), 3000); }
 export function modal(title, body, acts = [], o = {}) {

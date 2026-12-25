@@ -38,6 +38,6 @@ export const stageTitle = (st) => `${st.id} ${st.n}`;
 export const volOf = (st) => VOLUMES[st.vol - 1];
 export const kindTag = (st) => h('span.kind.k-' + st.kind, KINDS[st.kind]);
 export function foesOf(st) { const m = new Map(); for (const w of st.waves) for (const [id, n] of w) m.set(id, (m.get(id) || 0) + n); return [...m].map(([id, n]) => { const D = defOf(id); return { id, n, name: D.n, arm: ARMORS[D.arm], mob: !!MOBS[id] }; }); }
-export function gauge(st) { const mine = statsOf(S.p).power, want = stagePower(st.lv), r = mine / want; return { mine, want, r, word: r >= 1.15 ? '稳' : r >= 0.9 ? '合适' : r >= 0.7 ? '吃力' : '很难', cls: r >= 0.9 ? 'good' : r >= 0.7 ? 'warn' : 'bad' }; }
+export function gauge(st) { const mine = statsOf(S.p).power, want = stagePower(st.lv), r = mine / want; return { mine, want, r, word: r >= 1.15 ? '高' : r >= 0.9 ? '过半' : r >= 0.7 ? '不大' : '很低', cls: r >= 0.9 ? 'good' : r >= 0.7 ? 'warn' : 'bad' }; }
 export function firstGifts(st) { const out = []; for (const f in FRAMES) if (FRAMES[f].get.stage === st.id) out.push('机体 ' + FRAMES[f].n); for (const id in PILOTS) if (PILOTS[id].need === st.id) out.push('驾驶者 ' + PILOTS[id].n); const b = st.kind === 'boss' && RELICS[st.waves[0][0][0]]; if (b) out.push('图纸 ' + b.n); return out; }
 export { STAGE, RULES };

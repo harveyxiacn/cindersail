@@ -36,7 +36,7 @@ const rooms = new Set(); let api = null;
 export const _rooms = rooms;      // 给测试用
 export const bind = (a) => { api = a; };
 const hpOf = (B) => { let h = 0, m = 0; for (const u of B.units) if (u.kind === 'boss') { h += Math.max(0, u.hp); m += u.mhp; } return m ? h / m : 0; };
-const bossStage = (boss) => { const s = STAGES.find((x) => x.kind === 'boss' && x.waves[0][0][0] === boss); return { ...s, id: 'raid', lv: SYNC, R: 92 }; };
+const bossStage = (boss) => { const s = STAGES.find((x) => x.kind === 'boss' && x.waves[0][0][0] === boss); return { ...s, mul: 1, id: 'raid', lv: SYNC, R: 92 }; }; // 单人关卡的血量系数不带进来
 // 等级同步：只保留构筑差异，战力影响压到 0.9–1.25
 function spec(p, f, pilot, slot, owner) {
   const k0 = E.statsOf(p), ratio = Math.max(0.9, Math.min(1.25, k0.power / E.stagePower(p.lv))), k = { ...k0.k };

@@ -12,7 +12,11 @@ const mobile = +W < 900 || +H < 500, errs = [];
 const T = {
   W: +W, H: +H, mobile, out, log, url: `http://127.0.0.1:${PORT}/`, tag: mobile ? (+W > +H ? '-l' : '-m') : '',
   shot: async (n) => { await T.page.screenshot({ path: `${out}${n}${T.tag}.png`, timeout: 60000 }); log('截图', n + T.tag); },
+  // 存成文档用图
+  doc: async (n) => { mkdirSync(root + 'docs/img', { recursive: true }); await T.page.screenshot({ path: root + 'docs/img/' + n + '.jpg', type: 'jpeg', quality: 84, timeout: 60000 }); log('文档图', n); },
   api: (n, d) => T.page.evaluate(async ([n, d]) => { const code = JSON.parse(localStorage.getItem('cindersail.code')); return (await fetch('./api/' + n, { method: 'POST', headers: { 'content-type': 'application/json', 'x-code': code }, body: JSON.stringify(d || {}) })).json(); }, [n, d]),
+  // 往前推 n 秒并停住：中间不渲染，最后画一帧
+  advance: (n) => T.page.evaluate((n) => { const s = window.__G.sess, E = window.__E, r = E.render; s.paused = false; E.render = () => {}; for (let i = 0; i < n * 60 && s.B.status === 'run'; i++) s.update(1 / 60); E.render = r; s.paused = true; s.update(1 / 60); return s.B.t; }, n),
   sleep: (ms) => T.page.waitForTimeout(ms),
 };
 let code = 0;

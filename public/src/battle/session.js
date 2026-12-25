@@ -28,7 +28,7 @@ export class Session {
   // —— 打法与机体切换 ——
   setMode(m) {
     if (m === this.mode || this.done) return; this.mode = m; this.entry([this.B.t, 'd', this.me, m]); if (!this.coop) for (const u of this.squad()) if (u.id !== this.me) { const d = m === 1 && this.all ? 1 : 2; if (u.drv !== d) this.entry([this.B.t, 'd', u.id, d]); }
-    this.last = ''; this.frozen = false; this.sel = null; if (m !== 0 && document.pointerLockElement) document.exitPointerLock?.(); this.view.rig.set(['hand', 'macro', 'show'][m]); if (m !== 2) this.speed = 1; this.aim(true); this.hud.mode(); sfx('ui2'); store.set('mode', m);
+    this.last = ''; this.frozen = false; this.sel = null; this.view.ghost = this.fore = null; if (m !== 0 && document.pointerLockElement) document.exitPointerLock?.(); this.view.rig.set(['hand', 'macro', 'show'][m]); if (m !== 2) this.speed = 1; this.aim(true); this.hud.mode(); sfx('ui2'); store.set('mode', m);
   }
   setAll(v) { this.all = v; store.set('all', v); if (this.mode === 1 && !this.coop) for (const u of this.squad()) if (u.id !== this.me) this.entry([this.B.t, 'd', u.id, v ? 1 : 2]); this.hud.mode(); }
   take(id) {

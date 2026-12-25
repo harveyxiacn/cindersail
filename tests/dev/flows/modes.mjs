@@ -7,5 +7,5 @@ export default async (T) => {
   const snap = async (n) => { await T.shot(name + '-' + n); T.log(n, JSON.stringify(await page.evaluate(() => { const s = window.__G.sess; return { t: s.B.t, mode: s.mode, frozen: s.frozen, status: s.B.status, hp: s.squad().map((u) => Math.round((u.hp / u.mhp) * 100)), stat: window.__E.stat }; }))); };
   await page.evaluate(() => { const s = window.__G.sess; s.input.auto = true; s.input.k.add('KeyW'); }); await T.advance(6); await snap('hand');
   await page.evaluate(() => { const s = window.__G.sess; s.input.k.clear(); s.setMode(1); }); for (let i = 0; i < 4; i++) { await T.advance(5); await page.evaluate(() => { const s = window.__G.sess; if (s.frozen) s.order(s.sug || 'press'); }); } await T.advance(6); await snap('macro'); for (let i = 0; i < 12 && !(await page.evaluate(() => window.__G.sess.frozen)); i++) await T.advance(1); await snap('tray');
-  await page.evaluate(() => window.__G.sess.setMode(2)); await T.advance(5); await snap('show');
+  await page.evaluate(() => window.__G.sess.setMode(2)); if (await page.evaluate(() => window.__G.sess.view.ghost)) throw new Error('切走定格后预测线还在'); await T.advance(5); await snap('show');
 };

@@ -18,7 +18,7 @@ export function current() {
 }
 export function info(pid) {
   const r = current(), me = pid ? db.raid.mine(r.id, pid) : null, prog = r.dmg / r.goal;
-  return { boss: r.boss, starts: r.starts, ends: r.ends, goal: r.goal, dmg: Math.round(r.dmg * 100) / 100, prog, miles: MILES, me: { dmg: me?.dmg || 0, runs: me?.runs || 0, claimed: me?.claimed || 0, full: FULL_RUNS }, top: db.raid.top(r.id), people: db.raid.count(r.id), rooms: [...rooms].filter((x) => x.raid === r.id && x.B?.status !== 'win').map((x) => ({ n: x.seats.size, hp: x.B ? hpOf(x.B) : 1, on: !!x.B })) };
+  return { boss: r.boss, starts: r.starts, ends: r.ends, goal: r.goal, dmg: Math.round(r.dmg * 100) / 100, prog, miles: MILES, me: { dmg: me?.dmg || 0, runs: me?.runs || 0, claimed: me?.claimed || 0, full: FULL_RUNS, back: [...rooms].some((x) => x.B?.status === 'run' && (x.lost.has(pid) || [...x.seats.values()].some((s) => s.pid === pid))) }, top: db.raid.top(r.id), people: db.raid.count(r.id), rooms: [...rooms].filter((x) => x.raid === r.id && x.B?.status !== 'win').map((x) => ({ n: x.seats.size, hp: x.B ? hpOf(x.B) : 1, on: !!x.B })) };
 }
 export function claim(pid, p, R) {
   const r = current(), me = db.raid.mine(r.id, pid); if (!me) return null; const prog = r.dmg / r.goal; let n = me.claimed; const from = n; while (n < MILES.length && prog >= MILES[n]) n++;
@@ -32,7 +32,7 @@ function runGain(p, boss, share, runs, R, broken) {
 }
 
 // —— 房间 ——
-const rooms = new Set(); let api = null;
+const rooms = new Set(), KEEP = 90 * HZ, late = new Map(); let api = null;   // 掉线保留席位 90 秒；late：掉线期间打完的，等人回来补送结算
 export const _rooms = rooms;      // 给测试用
 export const bind = (a) => { api = a; };
 const hpOf = (B) => { let h = 0, m = 0; for (const u of B.units) if (u.kind === 'boss') { h += Math.max(0, u.hp); m += u.mhp; } return m ? h / m : 0; };
@@ -48,14 +48,21 @@ const botSpec = (i) => { const [f, pl] = BOTS[i % BOTS.length]; return { f, p: p
 const scaleFor = (n) => 0.5 + 0.5 * n;
 
 class Room {
-  constructor(r) { this.raid = r.id; this.boss = r.boss; this.seats = new Map(); this.left = WAIT * HZ; this.B = null; this.cmds = {}; this.pend = []; this.out = []; this.slot = 0; this.done = 0; rooms.add(this); }
+  constructor(r) { this.raid = r.id; this.boss = r.boss; this.seats = new Map(); this.left = WAIT * HZ; this.B = null; this.cmds = {}; this.pend = []; this.out = []; this.slot = 0; this.done = 0; this.lost = new Map(); rooms.add(this); }
   join(ws, pid, p, f, pilot, drv) {
     const s = { ws, pid, f, pilot, drv, name: p.name, uid: 0, dmgSlot: this.slot++, rate: 0 }; this.seats.set(ws, s); ws.room = this;
     if (!this.B) this.lobby();
     else { const bots = this.B.units.filter((u) => u.kind === 'frame' && this.botIds?.has(u.id)); if (bots.length) { this.pend.push(['x', bots[0].id]); this.botIds.delete(bots[0].id); }
       const n = this.B.units.filter((u) => u.kind === 'frame').length, sp = { ...spec(p, f, pilot, s.dmgSlot, pid), drv, grow: bots.length ? 1 : scaleFor(n + 1) / scaleFor(n) }; s.spec = sp; this.pend.push(['j', 0, sp, s.dmgSlot]); s.wait = 1; }
   }
-  leave(ws) { const s = this.seats.get(ws); if (!s) return; this.seats.delete(ws); ws.room = null; if (this.B && s.uid && this.B.status === 'run') this.pend.push(['d', s.uid, 2]); if (!this.seats.size) { rooms.delete(this); this.closed = 1; } else if (!this.B) this.lobby(); }
+  // quit：自己点了离开。否则当作掉线，机体交给战术卡，席位留着
+  leave(ws, quit) {
+    const s = this.seats.get(ws); if (!s) return; this.seats.delete(ws); ws.room = null; if (s.spec) s.spec.drv = 2;
+    if (this.B?.status === 'run' && s.uid) { this.pend.push(['d', s.uid, 2]); if (!quit) { s.until = this.B.t + KEEP; this.lost.set(s.pid, s); } }
+    if (!this.vacant() && !this.B) this.lobby();
+  }
+  vacant() { if (this.seats.size || this.lost.size) return false; rooms.delete(this); this.closed = 1; return true; }
+  back(ws, s, drv) { this.lost.delete(s.pid); Object.assign(s, { ws, drv, wait: 0, fresh: 0, join: 1 }); this.seats.set(ws, s); ws.room = this; this.pend.push(['d', s.uid, drv]); }
   cast(o) { const s = JSON.stringify(o); for (const q of this.seats.values()) if (!q.wait) q.ws.send(s); }
   lobby() { this.cast({ k: 'lobby', boss: this.boss, left: Math.ceil(this.left / HZ), seats: [...this.seats.values()].map((s) => [s.name, s.f, s.drv]) }); }
   begin() {
@@ -69,6 +76,7 @@ class Room {
     if (this.closed) return;
     if (!this.B) { this.left--; if (this.left % HZ === 0) this.lobby(); if (this.left <= 0 || this.seats.size >= MAX) this.begin(); return; }
     const B = this.B; if (B.status !== 'run') return;
+    if (this.lost.size && B.t % HZ === 0) { for (const [id, s] of this.lost) if (s.until <= B.t) this.lost.delete(id); if (this.vacant()) return; }
     for (const e of this.pend) { const row = [B.t, ...e]; const before = B.nid; applyEntry(B, this.cmds, row); if (e[0] === 'j') { const s = [...this.seats.values()].find((x) => x.wait && x.dmgSlot === e[3]); if (s) { s.uid = before; s.fresh = 1; } } this.out.push(row); }
     this.pend = []; step(B, this.cmds);
     for (const s of this.seats.values()) if (s.fresh) { s.fresh = 0; s.wait = 0; s.join = 1; }
@@ -79,8 +87,8 @@ class Room {
   snap(s) { const { init, st, ev, ...rest } = this.B; return JSON.stringify({ k: 'snap', init: this.init, B: rest, cmds: this.cmds, you: s.uid }); }
   finish() {
     const B = this.B, won = B.status === 'win', share = 1 - hpOf(B), total = Object.values(B.dmg).reduce((a, b) => a + b, 0) || 1; let r = db.raid.get(this.raid); db.raid.dmg(share, this.raid);
-    const seats = [...this.seats.values()], people = seats.length || 1;
-    for (const s of seats) { try { const p = api.touch(s.pid), mine = db.raid.mine(this.raid, s.pid), runs = mine?.runs || 0; db.raid.part(this.raid, s.pid, share / people); const g = runGain(p, this.boss, share, runs, Math.random, B.broken.length); api.commit(s.pid, p); s.ws.send(JSON.stringify({ k: 'end', win: won, why: B.why, share, mine: (B.dmg[s.dmgSlot] || 0) / total, rank: [...B.units].filter((u) => u.kind === 'frame').map((u) => [u.name || FRAMES[u.f].n, u.f, Math.round(((B.dmg[u.slot] || 0) / total) * 1000) / 10]).sort((a, b) => b[2] - a[2]), gain: g, p })); } catch (e) { console.error('raid finish', e); } }
+    const seats = [...this.seats.values(), ...this.lost.values()], people = seats.length || 1, now = Date.now(); for (const [id, l] of late) if (now - l.at > 6e5) late.delete(id);
+    for (const s of seats) { try { const p = api.touch(s.pid), mine = db.raid.mine(this.raid, s.pid), runs = mine?.runs || 0; db.raid.part(this.raid, s.pid, share / people); const g = runGain(p, this.boss, share, runs, Math.random, B.broken.length); api.commit(s.pid, p); const txt = JSON.stringify({ k: 'end', win: won, why: B.why, share, mine: (B.dmg[s.dmgSlot] || 0) / total, rank: [...B.units].filter((u) => u.kind === 'frame').map((u) => [u.name || FRAMES[u.f].n, u.f, Math.round(((B.dmg[u.slot] || 0) / total) * 1000) / 10]).sort((a, b) => b[2] - a[2]), gain: g, p }); if (this.lost.has(s.pid)) late.set(s.pid, { txt, at: now }); else s.ws.send(txt); } catch (e) { console.error('raid finish', e); } }
     for (const s of seats) s.ws.room = null; rooms.delete(this); this.closed = 1;
   }
 }
@@ -96,12 +104,14 @@ export function onSocket(ws) {
     if (m.k === 'hi') { pid = db.findByCode(m.code) || 0; if (!pid) { say('续灯码不对'); return ws.close(1008); } return ws.send(JSON.stringify({ k: 'hi', raid: info(pid) })); }
     if (!pid) return;
     if (m.k === 'join') {
-      if (ws.room) return; const p = api.touch(pid); if (!E.hasFrame(p, m.f)) return say('你还没有这台机体'); for (const r of rooms) for (const s of r.seats.values()) if (s.pid === pid) { s.ws.close(1000); }
+      if (ws.room) return; const p = api.touch(pid); if (!E.hasFrame(p, m.f)) return say('你还没有这台机体'); for (const r of rooms) for (const s of r.seats.values()) if (s.pid === pid) s.ws.close(4001);   // 同一个存档只留最新的连接
       const cur = current(), pilot = E.pilotOk(p, m.p) ? m.p : '', drv = [0, 1, 2].includes(m.drv) ? m.drv : 0;
-      let room = null; for (const r of rooms) if (r.raid === cur.id && !r.closed && r.seats.size < MAX && (!r.B || (r.B.status === 'run' && hpOf(r.B) > 0.4))) { room = r; if (!r.B) break; } (room || new Room(cur)).join(ws, pid, p, m.f, pilot, drv); return;
+      for (const r of rooms) { const s = r.lost.get(pid); if (s && r.B.status === 'run') return r.back(ws, s, drv); }
+      const l = late.get(pid); late.delete(pid); if (m.back) return l ? ws.send(l.txt) : say('这场战斗已经结束了');
+      let room = null; for (const r of rooms) if (r.raid === cur.id && !r.closed && r.seats.size + r.lost.size < MAX && (!r.B || (r.B.status === 'run' && hpOf(r.B) > 0.4))) { room = r; if (!r.B) break; } (room || new Room(cur)).join(ws, pid, p, m.f, pilot, drv); return;
     }
     const r = ws.room, s = r?.seats.get(ws); if (!r) return;
-    if (m.k === 'leave') return r.leave(ws);
+    if (m.k === 'leave') return r.leave(ws, 1);
     if (!r.B || !s.uid) return;
     if (m.k === 'c' && Array.isArray(m.c)) { const c = cleanCmd(m.c); r.pend = r.pend.filter((e) => !(e[0] === 'c' && e[1] === s.uid && e[4] < 0 )); r.pend.push(['c', s.uid, c.mx, c.mz, c.ly, c.b, c.tgt, c.part]); }
     else if (m.k === 'o' && Array.isArray(m.o)) { const o = cleanOrder(m.o); if (o) r.pend.push(['o', s.uid, o.k, o.tgt, o.part, o.x, o.z, o.ly, o.a]); }

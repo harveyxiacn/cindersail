@@ -7,7 +7,8 @@ const { createBattle, step, hashState } = await import('../shared/kernel.js'), {
 raid.bind({ touch: api.touch, commit: api.commit, load: db.load });
 
 class Peer {
-  constructor(name, f, drv) { this.code = api.routes.session(0, { name }).code; this.f = f; this.checks = 0; this.bad = 0; this.snaps = 0; this.ws = { send: (s) => this.on(JSON.parse(s)), close() {}, backlog: () => 0 }; raid.onSocket(this.ws); this.say({ k: 'hi', code: this.code }); this.say({ k: 'join', f, p: '', drv }); }
+  // code：用同一个存档再连一次；back：客户端断线重连时会带上
+  constructor(name, f, drv, code, back) { this.code = code || api.routes.session(0, { name }).code; this.f = f; this.checks = 0; this.bad = 0; this.snaps = 0; this.ws = { send: (s) => this.on(JSON.parse(s)), close() {}, backlog: () => 0 }; raid.onSocket(this.ws); this.say({ k: 'hi', code: this.code }); this.say({ k: 'join', f, p: '', drv, back }); }
   say(o) { this.ws.onmessage(JSON.stringify(o)); }
   on(m) {
     if (m.k === 'go') { this.B = createBattle(m.init); this.cmds = {}; this.you = m.you; this.from = 0; }
@@ -34,4 +35,15 @@ test('手操指令到达后真的开火：有伤害、会升温；松手就停',
   for (const r of [...raid._rooms]) { r.closed = 1; raid._rooms.delete(r); } const a = new Peer('己方', 'dengxin', 0), r = [...raid._rooms][0]; tick(r, 32); const me = () => r.B.units.find((u) => u.id === a.you);
   tick(r, 60); assert.equal(r.B.dmg[me().slot] || 0, 0, '没下指令时不该开火'); const boss = r.B.units.find((u) => u.kind === 'boss'); assert.ok(boss, '首领应当已经登场'); a.say({ k: 'c', c: [0, 0.6, -1, 1, boss.id, -1] }); let peak = 0; for (let i = 0; i < 150; i++) { tick(r, 1); peak = Math.max(peak, me().heat); } const d = r.B.dmg[me().slot] || 0; assert.ok(d > 0, '开火后要有伤害'); assert.ok(peak > 5, '开火要升温，最高只有 ' + peak);
   a.say({ k: 'c', c: [0, 0, -1, 0, 0, -1] }); tick(r, 90); const e = r.B.dmg[me().slot]; tick(r, 90); assert.equal(r.B.dmg[me().slot], e, '松手后不该继续开火'); assert.equal(a.bad, 0); assert.equal(hashState(a.B), hashState(r.B));
+});
+test('断线：席位保留 90 秒，回来还是原来的机体；掉线期间打完也有奖励', () => {
+  for (const r of [...raid._rooms]) { r.closed = 1; raid._rooms.delete(r); } const a = new Peer('庚方', 'dengxin', 1), r = [...raid._rooms][0], id = db.findByCode(a.code); tick(r, 40); const n = frames(r.B).length, unit = () => r.B.units.find((u) => u.id === a.you);
+  a.ws.onclose(); tick(r, 300); assert.ok(!r.closed && raid._rooms.size === 1, '只剩掉线的人时房间也要留着'); assert.equal(unit().drv, 2); assert.equal(raid.info(id).me.back, true);
+  const b = new Peer('', 'shuange', 1, a.code, 1); tick(r, 4); assert.equal(b.snaps, 1); assert.equal(b.you, a.you, '要回到原来的机体'); assert.equal(unit().drv, 1, '打法也要还原'); assert.equal(frames(r.B).length, n, '不能多出一台'); tick(r, 180); assert.ok(b.checks >= 2 && !b.bad, '重连后状态一致');
+  // 旧连接还没断，新连接先到：旧的让位，不会占两个席位
+  let kicked = 0; b.ws.close = (c) => { kicked = c; b.ws.onclose(); }; const c = new Peer('', 'dengxin', 2, a.code); tick(r, 4); assert.equal(kicked, 4001); assert.equal(c.you, a.you); assert.equal(r.seats.size, 1);
+  // 掉线期间打完：奖励进账号，回来补送结算
+  c.ws.onclose(); r.B.units.find((u) => u.kind === 'boss').hp = 1; const coin = api.touch(id).coin; let k = 0; while (!r.closed && k++ < 60) tick(r, 30); assert.ok(r.closed && r.B.status === 'win'); assert.ok(api.touch(id).coin > coin, '奖励要入账'); const d = new Peer('', 'dengxin', 2, a.code, 1); assert.ok(d.end?.win && !d.err); assert.equal(raid._rooms.size, 0, '不该因此新开一间'); const e = new Peer('', 'dengxin', 2, a.code, 1); assert.match(e.err, /结束/);
+  // 自己点离开，或者超过 90 秒没回来，房间就散
+  const f = new Peer('辛方', 'dengxin', 2), q = [...raid._rooms][0]; tick(q, 40); f.ws.onclose(); tick(q, 2650); assert.ok(!q.closed || q.B.status !== 'run'); tick(q, 90); assert.ok(q.closed); const g = new Peer('壬方', 'dengxin', 2), v = [...raid._rooms][0]; tick(v, 40); g.say({ k: 'leave' }); assert.ok(v.closed);
 });

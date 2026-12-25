@@ -141,6 +141,11 @@ function hold(B, c, u, t, keep) {
   return d;
 }
 
+// 持续旋转的光束（司辰的指针）：放映会找一个扫不到的高度层待着
+function clearLayer(B, u) {
+  let mask = 0; for (const h of B.haz) if (h.s === 'dial' && h.dl <= 0 && h.team !== u.team && h.w < T(0.9)) mask |= h.lay;
+  return mask ? (mask & 4 ? (mask & 1 ? 1 : 0) : 2) : -1;
+}
 export function execOrder(B, u) {
   const o = u.ord; if (!o) return NONE;
   const c = { mx: 0, mz: 0, ly: -1, b: 0, tgt: o.tgt, part: o.part };
@@ -172,6 +177,7 @@ export function execOrder(B, u) {
     case 'skill': hold(B, c, u, t, Math.min(u.keep, 26)); if (u.cdS <= 0 && !o.st) c.b |= BTN.skill; if (u.act === 'skill') o.st = 1; if (o.st && u.act !== 'skill') done = true; break;
     case 'away': { const y = datan2(u.x - t.x, u.z - t.z); c.mx = dsin(y); c.mz = dcos(y); if (u.cdD <= 0 && dist(u, t) < 20) c.b |= BTN.dash; fire(o.a); break; }
   }
+  if (u.drv === 2 && o.k !== 'evade') { const l = clearLayer(B, u); if (l >= 0) { c.ly = l; c.b &= ~BTN.melee; if (FRAMES[u.f].heavy.form === 'slam' || FRAMES[u.f].heavy.form === 'pierce') c.b &= ~BTN.heavy; if (o.k === 'rush') fire(o.a); } }
   if (done && u.act !== 'heavy') u.ord = null;
   return c;
 }

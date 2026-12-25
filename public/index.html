@@ -1,1 +1,24 @@
-<!doctype html><title>炽帆</title><!--modules-->
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>炽帆</title>
+<meta name="description" content="机甲靠帆散热的网页动作游戏。同一场战斗可以随时在即时、回合、自动之间切换，八位首领可以多人一起打。">
+<meta name="theme-color" content="#0d131a">
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<link rel="manifest" href="./app.webmanifest">
+<link rel="preload" href="./fonts/serif.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="./style.css">
+<!--modules-->
+</head>
+<body>
+<canvas id="gl"></canvas>
+<canvas id="ov"></canvas>
+<div id="ui"></div>
+<div id="boot" role="status">正在点灯</div>
+<div id="fade" aria-hidden="true"></div>
+<noscript>这个游戏需要开启 JavaScript。</noscript>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

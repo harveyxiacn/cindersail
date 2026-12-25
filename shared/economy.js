@@ -4,6 +4,7 @@ import { SLOT_IDS, SLOTS, RARITY, AFFIX, AFFIX_IDS, MAKER_IDS, BLUEPRINTS, RELIC
 import { STAGES, STAGE } from './stages.js';
 import { CARDS, CONDS, ORDERS, TSEL, PSEL, defaultCard } from './orders.js';
 import { kindOf, defOf } from './kernel.js';
+import { own } from './math.js';
 
 export const MAX_LV = 60;
 export const atkBase = (L) => 100 * Math.pow(1.055, L - 1);
@@ -59,16 +60,16 @@ export function battleInit(p, stage, seed, drv) {
 export function cleanCard(c) {      // 战术卡来自玩家输入，只放行认识的字段
   if (!c || !Array.isArray(c.rules)) return null;
   const num = (v, d) => (Number.isFinite(+v) ? Math.max(0, Math.min(100, Math.round(+v))) : d);
-  const rules = c.rules.slice(0, 8).filter((r) => r && CONDS[r.c] && ORDERS[r.o] && r.o !== 'move').map((r) => ({ c: r.c, v: num(r.v, CONDS[r.c].def || 0), o: r.o, a: r.o === 'vent' ? num(r.a, 40) : undefined }));
-  return { t: TSEL[c.t] ? c.t : 'elite', p: PSEL[c.p] ? c.p : 'low', rules, preset: CARDS[c.preset] ? c.preset : undefined };
+  const rules = c.rules.slice(0, 8).filter((r) => r && own(CONDS, r.c) && own(ORDERS, r.o) && r.o !== 'move').map((r) => ({ c: r.c, v: num(r.v, CONDS[r.c].def || 0), o: r.o, a: r.o === 'vent' ? num(r.a, 40) : undefined }));
+  return { t: own(TSEL, c.t) ? c.t : 'elite', p: own(PSEL, c.p) ? c.p : 'low', rules, preset: own(CARDS, c.preset) ? c.preset : undefined };
 }
 
 // —— 进度 ——
-export const cleared = (p, id) => !!p.clear[id];
-export const unlocked = (p, id) => { const s = STAGE[id]; return !!s && (s.i === 0 || cleared(p, STAGES[s.i - 1].id)); };
+export const cleared = (p, id) => !!own(p.clear, id);
+export const unlocked = (p, id) => { const s = own(STAGE, id); return !!s && (s.i === 0 || cleared(p, STAGES[s.i - 1].id)); };
 export const frontier = (p) => STAGES.find((s) => !cleared(p, s.id)) || STAGES.at(-1);
-export const hasFrame = (p, f) => !!p.frames[f];
-export const pilotOk = (p, id) => PILOTS[id] && (!PILOTS[id].need || cleared(p, PILOTS[id].need));
+export const hasFrame = (p, f) => !!own(p.frames, f) && !!own(FRAMES, f);
+export const pilotOk = (p, id) => !!own(PILOTS, id) && (!PILOTS[id].need || cleared(p, PILOTS[id].need));
 
 export function newProfile(name) {
   const p = { v: 1, name, lv: 1, xp: 0, coin: 300, steel: 40, ember: 4, pages: 0, mats: {}, glow: GLOW.cap, glowAt: 0, items: [], nid: 1, equip: {}, frames: {}, squad: ['dengxin', 'shuange', 'cetian'], pilots: ['songli', 'abo', ''],
@@ -122,12 +123,20 @@ export function apply(p, g) {
 // 离线：前 12 小时满额，之后到 24 小时减半
 export const offUnits = (h) => { h = Math.min(h, OFFLINE.cap); return Math.min(h, OFFLINE.full) * OFFLINE.perHour + Math.max(0, h - OFFLINE.full) * OFFLINE.perHour * OFFLINE.tail; };
 export function regenGlow(p, now) { const cap = glowCap(p), h = (now - p.glowAt) / 3600e3; if (p.glow >= cap) { p.glowAt = now; return; } const g = Math.floor(h * GLOW.perHour); if (g > 0) { p.glow = Math.min(cap, p.glow + g); p.glowAt = p.glow >= cap ? now : p.glowAt + (g / GLOW.perHour) * 3600e3; } }
+// 每个“单位”相当于一场点亮的战斗；界面预估和实际结算用同一个速率
+export function offlineRate(p) {
+  const st = STAGE[p.route] && cleared(p, p.route) ? STAGE[p.route] : null, lv = st ? st.lv : 1;
+  const m = 1 + ROOMS.mirror.v(roomLv(p, 'mirror')), res = 1 + ROOMS.furnace.v(roomLv(p, 'furnace')), fall = Math.max(0.3, 1 - Math.max(0, p.lv - lv - 6) * 0.05);
+  return { stage: st?.id || '', lv, xp: 100 * m * fall, coin: coinUnit(lv) * m, steel: 10 * m * res, ember: 0.6 * m * res };
+}
+export function offlineSum(p, now) {
+  const real = Math.max(0, (now - p.offAt) / 3600e3), h = Math.min(real, OFFLINE.cap), n = offUnits(h), r = offlineRate(p);
+  return { h, real, stage: r.stage, lv: r.lv, xp: Math.round(r.xp * n), coin: Math.round(r.coin * n), steel: Math.round(r.steel * n), ember: Math.round(r.ember * n), box: Math.floor(h / OFFLINE.box) };
+}
 export function settleOffline(p, now, R) {
-  const h = (now - p.offAt) / 3600e3; p.offAt = now;
-  if (h < 0.05) return null;
-  const st = STAGE[p.route] && cleared(p, p.route) ? STAGE[p.route] : null, lv = st ? st.lv : 1, n = offUnits(h) * (1 + ROOMS.mirror.v(roomLv(p, 'mirror'))), res = 1 + ROOMS.furnace.v(roomLv(p, 'furnace')), fall = Math.max(0.3, 1 - Math.max(0, p.lv - lv - 6) * 0.05);
-  const g = { h: Math.min(h, OFFLINE.cap), real: h, stage: st?.id || '', xp: Math.round(100 * n * fall), coin: Math.round(coinUnit(lv) * n), steel: Math.round(10 * n * res), ember: Math.round(0.6 * n * res), pages: 0, items: [], box: Math.floor(Math.min(h, OFFLINE.cap) / OFFLINE.box) };
-  for (let i = 0; i < g.box; i++) { g.pages += 2 + Math.floor(R() * 3); g.items.push(rollItem(p, R, { lv: Math.max(1, lv), r: rollR(R, 4) })); }
+  const s = offlineSum(p, now); if (s.real < 0.05) return null; p.offAt = now;      // 不足 3 分钟不结算，也不清零计时
+  const g = { ...s, pages: 0, items: [] };
+  for (let i = 0; i < g.box; i++) { g.pages += 2 + Math.floor(R() * 3); g.items.push(rollItem(p, R, { lv: Math.max(1, g.lv), r: rollR(R, 4) })); }
   apply(p, g); return g;
 }
 export { FRAMES, FRAME_IDS, STAGE, STAGES, BLUEPRINTS, CRAFT, defOf };

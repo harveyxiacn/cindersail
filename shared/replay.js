@@ -2,11 +2,12 @@
 //   d 切换打法 [t,'d',id,drv]   o 战术指令 [t,'o',id,k,tgt,part,x,z,ly,a]   c 手操 [t,'c',id,mx,mz,ly,b,tgt,part]
 import { createBattle, step, byId, addFrame, ev, dist, T } from './kernel.js';
 import { ORDERS, makeOrder } from './orders.js';
+import { own } from './math.js';
 
 const num = (v, a, b, d = 0) => { v = +v; return Number.isFinite(v) ? (v < a ? a : v > b ? b : v) : d; };
 const q2 = (v) => Math.round(v * 100) / 100;
 export function cleanCmd(a) { return { mx: q2(num(a[0], -1, 1)), mz: q2(num(a[1], -1, 1)), ly: Math.round(num(a[2], -1, 2, -1)), b: num(a[3], 0, 63) | 0, tgt: num(a[4], 0, 1e7) | 0, part: Math.round(num(a[5], -1, 12, -1)) }; }
-export function cleanOrder(a) { return ORDERS[a[0]] ? { k: a[0], tgt: num(a[1], 0, 1e7) | 0, part: Math.round(num(a[2], -1, 12, -1)), x: q2(num(a[3], -200, 200)), z: q2(num(a[4], -200, 200)), ly: Math.round(num(a[5], -1, 2, -1)), a: Math.round(num(a[6], 0, 100, 40)) } : null; }
+export function cleanOrder(a) { return own(ORDERS, a[0]) ? { k: a[0], tgt: num(a[1], 0, 1e7) | 0, part: Math.round(num(a[2], -1, 12, -1)), x: q2(num(a[3], -200, 200)), z: q2(num(a[4], -200, 200)), ly: Math.round(num(a[5], -1, 2, -1)), a: Math.round(num(a[6], 0, 100, 40)) } : null; }
 
 // 返回 false 表示这条记录无效
 export function applyEntry(B, cmds, e) {

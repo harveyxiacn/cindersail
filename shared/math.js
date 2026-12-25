@@ -49,3 +49,5 @@ export function hashStr(s) {
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
   return h >>> 0;
 }
+// 按玩家传来的名字查表：只认表里自己的键，挡掉 __proto__、constructor 之类
+export const own = (o, k) => (typeof k === 'string' && Object.hasOwn(o, k) ? o[k] : undefined);

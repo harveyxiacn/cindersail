@@ -8,7 +8,7 @@ import { STAGES } from '../shared/stages.js';
 import { FRAMES, PILOTS } from '../shared/frames.js';
 import { CARDS, defaultCard } from '../shared/orders.js';
 
-const LEN = 2 * 3600e3, SYNC = 30, MAX = 8, FILL = 4, WAIT = 12, FULL_RUNS = 3;
+const LEN = 2 * 3600e3, SYNC = 30, MAX = 8, FILL = 4, WAIT = +(process.env.CINDER_WAIT || 12), FULL_RUNS = 3;
 export const MILES = [0.25, 0.5, 0.75, 1];
 
 export function current() {
@@ -33,6 +33,7 @@ function runGain(p, boss, share, runs, R, broken) {
 
 // —— 房间 ——
 const rooms = new Set(); let api = null;
+export const _rooms = rooms;      // 给测试用
 export const bind = (a) => { api = a; };
 const hpOf = (B) => { let h = 0, m = 0; for (const u of B.units) if (u.kind === 'boss') { h += Math.max(0, u.hp); m += u.mhp; } return m ? h / m : 0; };
 const bossStage = (boss) => { const s = STAGES.find((x) => x.kind === 'boss' && x.waves[0][0][0] === boss); return { ...s, id: 'raid', lv: SYNC, R: 92 }; };
@@ -87,7 +88,7 @@ let next = Date.now(); const loop = setInterval(() => { const now = Date.now(); 
 
 export function onSocket(ws) {
   let pid = 0, n = 0, t0 = Date.now(); const say = (m) => ws.send(JSON.stringify({ k: 'err', m }));
-  const timer = setTimeout(() => { if (!pid) ws.close(1008); }, 8000);
+  const timer = setTimeout(() => { if (!pid) ws.close(1008); }, 8000); timer.unref();
   ws.onclose = () => { clearTimeout(timer); ws.room?.leave(ws); };
   ws.onmessage = (txt) => {
     const now = Date.now(); if (now - t0 > 1000) { t0 = now; n = 0; } if (++n > 90) return ws.close(1008);

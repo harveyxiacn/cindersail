@@ -12,7 +12,7 @@ import { VOLUMES } from '../../shared/stages.js';
 import { sfx } from '../audio.js';
 
 const wrap = (a) => { a = (a + Math.PI) % 6.283185; return a < 0 ? a + Math.PI : a - Math.PI; }, lerp = (a, b, t) => a + (b - a) * t;
-const NUM = '"Barlow Condensed", "Noto Serif SC Sub", sans-serif', TXT = '"Noto Serif SC Sub", "Songti SC", serif';
+const NUM = '"Cindersail Numerals", "Cindersail Serif", sans-serif', TXT = '"Cindersail Serif", "Songti SC", serif';
 export const mechPal = (id, P) => ({ a: P.light, b: VOLUMES[FRAMES[id].vol - 1].pal.mid, d: P.ink, m: '#8b9196', s: '#2a1512' });
 export const foePal = (P, team = 1) => (team === 2 ? { a: P.sun, b: mixHex(P.deep, P.mid, 0.35), d: P.ink, m: '#6f6a66', s: '#2a1512' } : { a: P.foe2, b: P.foe, d: P.ink, m: '#6f6a66', s: '#2a1512' });
 
@@ -21,7 +21,7 @@ export class BattleView {
     this.E = E; this.B = B; this.me = meId; this.o = o; this.vol = VOLUMES[(B.st.vol || 1) - 1]; this.P = this.vol.pal; this.world = new World(E, this.vol, B.R); this.fx = new Fx(E, this.P, B.R); this.rig = new Rig(E.cam, B.R); this.rig.soft = o.calm; this.vis = new Map(); this.mobs = new Map(); this.num = []; this.cv = canvas2d; this.g = canvas2d.getContext('2d'); this.tm = 0; this.sel = 0; this.selPart = -1; this.hover = 0; this.ghost = null; this.slow = 0; this.sig = new Map();
     this.warn = 0; this.size(); this.tick(true);
   }
-  size() { const d = Math.min(1.75, devicePixelRatio || 1), w = this.cv.clientWidth || innerWidth, h = this.cv.clientHeight || innerHeight; this.cv.width = w * d; this.cv.height = h * d; this.d = d; this.w = w; this.h = h; }
+  size() { const d = Math.min(1.75, devicePixelRatio || 1), w = this.cv.clientWidth || innerWidth, h = this.cv.clientHeight || innerHeight; this.cv.width = w * d; this.cv.height = h * d; this.d = d; this.w = this.rig.w = w; this.h = this.rig.h = h; }
   make(u) {
     const v = { id: u.id, u, x: u.x, y: u.y, z: u.z, yaw: u.yaw, p: [u.x, u.y, u.z, u.yaw], c: [u.x, u.y, u.z, u.yaw], flash: 0, born: 0, cast: 0, castT: 1, ph: (u.id * 1.7) % 6 };
     if (u.kind === 'frame') v.a = new Actor(this.E.scene, buildMech(u.f, mechPal(u.f, this.P)), { heat: 0.25 });
@@ -91,14 +91,14 @@ export class BattleView {
   }
   // —— 每帧 ——
   frame(dt, al, sim = dt) {
-    const B = this.B; this.tm += dt; const sh = []; for (const m of this.mobs.values()) m.begin(); let cx = 0, cy = 0, cz = 0, cn = 0, sp = 0; const meV = this.get(this.me);
+    const B = this.B; this.tm += dt; const sh = []; for (const m of this.mobs.values()) m.begin(); let cx = 0, cy = 0, cz = 0, cn = 0, sp = 0; const foc = []; const meV = this.get(this.me);
     for (const v of this.vis.values()) {
       const u = v.u, p = v.p, c = v.c; v.x = lerp(p[0], c[0], al); v.y = lerp(p[1], c[1], al); v.z = lerp(p[2], c[2], al); v.yaw = p[3] + wrap(c[3] - p[3]) * al; v.born += sim; v.flash = Math.max(0, v.flash - dt * 7); if (v.cast > 0) v.cast = Math.max(0, v.cast - sim);
       if (v.a) { if (u.kind === 'frame') v.a.frame(u, v.x, v.y, v.z, v.yaw, sim, u.v.hw); else if (u.kind === 'ward' || u.kind === 'decoy') { v.a.common(sim, u); v.a.open = 1; v.a.fx.x = 0.55 + Math.sin(this.tm * 3) * 0.1; v.a.root.position.set(v.x, v.y, v.z); v.a.root.rotation.y = v.yaw; } else v.a.foe(u, v.x, v.y, v.z, v.yaw, sim, B); if (!u.alive && u.kind !== 'frame') { v.a.fx.z = Math.min(1.6, (v.gone || 0) / 12); v.a.root.position.y -= (v.gone || 0) * 0.12 * (u.h / 12); } }
       else if (u.alive) { const s = Math.hypot(u.vx, u.vz), w = v.cast > 0 ? 1 - v.cast / v.castT : 0, st = u.stun > 0 || u.stag > 0, b = Math.abs(Math.sin(this.tm * (4 + s * 0.5) + v.ph)) * Math.min(0.7, s * 0.05); v.m.put(v.x, v.y + b, v.z, Math.min(0.35, s * 0.018) - w * 0.4 + (st ? 0.6 : 0), v.yaw, st ? Math.sin(this.tm * 20) * 0.1 : 0, 1 + w * 0.12, 1 - w * 0.1, 1 + w * 0.12, w > 0 ? 1 : 0.8, v.flash, Math.max(0, 1 - v.born * 2.2), 0); }
-      if (u.alive && !u.hide) { sh.push([v.x, v.y, v.z, u.kind === 'sat' ? 0.1 : u.kind === 'ship' || u.kind === 'boss' ? u.r * 1.15 : u.r * 1.25, u.team, u.id === this.me]); if (u.kind === 'frame' || u.id === this.sel || u.id === meV?.u.tgt) { cx += v.x; cy += v.y; cz += v.z; cn++; } }
+      if (u.alive && !u.hide) { sh.push([v.x, v.y, v.z, u.kind === 'sat' ? 0.1 : u.kind === 'ship' || u.kind === 'boss' ? u.r * 1.15 : u.r * 1.25, u.team, u.id === this.me]); if (u.kind === 'frame' && u.team === 0) { cx += v.x; cy += v.y; cz += v.z; cn++; foc.push([v, 6]); } }
     }
-    for (const m of this.mobs.values()) m.end(); if (cn) { cx /= cn; cy /= cn; cz /= cn; for (const v of this.vis.values()) if (v.u.alive && (v.u.kind === 'frame' || v.id === this.sel || v.id === meV?.u.tgt)) sp = Math.max(sp, Math.hypot(v.x - cx, v.z - cz)); }
+    for (const m of this.mobs.values()) m.end(); if (cn) { cx /= cn; cy /= cn; cz /= cn; const t = this.get(this.sel) || this.get(meV?.u.tgt); if (t?.u.alive && !t.u.hide) { cx = (cx + t.x) / 2; cy = (cy + t.y + t.u.h * 0.4) / 2; cz = (cz + t.z) / 2; foc.push([t, t.u.r + t.u.h * 0.3]); } for (const [v, r] of foc) sp = Math.max(sp, Math.hypot(v.x - cx, v.z - cz) + r); }
     this.fx.hazards(B, meV?.u, al, this.vis); this.fx.update(B, sim, al); this.fx.shadows(sh); this.world.update(B, dt, this.tm); const tv = this.get(this.sel) || (meV && this.get(meV.u.tgt)); this.rig.update(dt, meV, tv?.u.alive && !tv.u.hide ? tv : null, { x: cx, y: cy, z: cz, s: sp }, B); this.world.clear(this.E.cam.position, this.rig.mode === 'macro' ? null : meV); this.E.render(dt); this.overlay(dt, meV, tv);
   }
   proj(x, y, z) { const v = this._v || (this._v = new THREE.Vector3()); v.set(x, y, z).project(this.E.cam); return { x: (v.x * 0.5 + 0.5) * this.w, y: (-v.y * 0.5 + 0.5) * this.h, f: v.z > 1 || v.z < -1 }; }

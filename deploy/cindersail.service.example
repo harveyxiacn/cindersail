@@ -1,0 +1,16 @@
+# systemd 用户服务示例。放到 ~/.config/systemd/user/cindersail.service，再执行：
+#   systemctl --user daemon-reload && systemctl --user enable --now cindersail
+[Unit]
+Description=Cindersail game server
+
+[Service]
+WorkingDirectory=%h/cindersail
+Environment=PORT=4860 HOST=127.0.0.1 CINDER_WORKERS=2 UV_THREADPOOL_SIZE=2
+ExecStart=/usr/bin/node --no-warnings --v8-pool-size=2 server/main.mjs
+Restart=on-failure
+RestartSec=3
+MemoryMax=700M
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

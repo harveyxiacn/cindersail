@@ -7,7 +7,7 @@ import * as db from './db.mjs';
 import * as raid from './raid.mjs';
 import { accept } from './ws.mjs';
 import { routes, Bad, touch, commit, TEST } from './api.mjs';
-import { stop } from './pool.mjs';
+import { stop, warm } from './pool.mjs';
 
 const PORT = +(process.env.PORT || 4860), HOST = process.env.HOST || '127.0.0.1', ROOT = new URL('..', import.meta.url).pathname;
 raid.bind({ touch, commit, load: db.load });
@@ -58,6 +58,6 @@ const server = http.createServer((req, res) => {
 });
 server.on('upgrade', (req, socket) => { if (new URL(req.url, 'http://x').pathname !== '/ws' || !sameOrigin(req) || !limit(ipOf(req), 'w', 0.5, 12)) { socket.end('HTTP/1.1 403 Forbidden\r\n\r\n'); return; } const ws = accept(req, socket); if (ws) raid.onSocket(ws); });
 server.headersTimeout = 15000; server.requestTimeout = 60000;
-server.listen(PORT, HOST, () => console.log(`炽帆 http://${HOST}:${PORT}  文件 ${files.size}  测试工具 ${TEST ? '开' : '关'}`));
+warm(); server.listen(PORT, HOST, () => console.log(`炽帆 http://${HOST}:${PORT}  文件 ${files.size}  测试工具 ${TEST ? '开' : '关'}`));
 db.battle.prune(Date.now() - 3 * 864e5); setInterval(() => db.battle.prune(Date.now() - 3 * 864e5), 6 * 3600e3).unref();
 for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { server.close(); server.closeAllConnections?.(); setTimeout(() => { db.close(); process.exit(0); }, 150); });

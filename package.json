@@ -4,6 +4,12 @@
   "private": true,
   "type": "module",
   "description": "炽帆 Cindersail：原创机甲网页游戏。同一场战斗，三种打法随时切换。",
-  "engines": { "node": ">=22.13" },
-  "scripts": { "start": "node server/main.mjs", "test": "node --test tests/", "sim": "tests/simall.sh" }
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node server/main.mjs",
+    "test": "node --test --test-force-exit tests/*.test.mjs",
+    "sim": "tests/simall.sh"
+  }
 }

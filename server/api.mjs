@@ -6,6 +6,7 @@ import * as E from '../shared/economy.js';
 import { FRAMES, FRAME_IDS } from '../shared/frames.js';
 import { BLUEPRINTS, RELICS, CRAFT, SLOTS, AFFIX, RARITY } from '../shared/gear.js';
 import { STAGE, STAGES } from '../shared/stages.js';
+import { own } from '../shared/math.js';
 import * as raid from './raid.mjs';
 
 export const TEST = process.env.CINDER_TEST === '1';
@@ -30,7 +31,7 @@ export const routes = {
   'rename'(id, b) { const p = touch(id); p.name = cleanName(b.name) || bad('名字要 2 到 12 个字，只能用汉字、字母、数字'); return view(id, commit(id, p)); },
 
   'battle/start'(id, b) {
-    const p = touch(id), st = STAGE[b.stage]; if (!st || !E.unlocked(p, st.id)) bad('这一关还没有解锁');
+    const p = touch(id), st = own(STAGE, b.stage); if (!st || !E.unlocked(p, st.id)) bad('这一关还没有解锁');
     const lit = !!b.lit && p.glow >= E.GLOW.cost, drv = [0, 1, 2].includes(b.drv) ? b.drv : 2;
     const init = E.battleInit(p, st, randomInt(1, 2 ** 31 - 1), 2); init.squad[0].drv = drv;
     db.battle.void(id); const bid = db.makeCode(); db.battle.add(bid, id, st.id, init.seed, JSON.stringify(init), lit ? 1 : 0, Date.now());
@@ -39,16 +40,16 @@ export const routes = {
   async 'battle/finish'(id, b) {
     const row = db.battle.get(String(b.id || ''), id); if (!row) bad('这场战斗已经结算过了');
     const log = Array.isArray(b.log) ? b.log : []; if (log.length > 60000 || !log.every((e, i) => Array.isArray(e) && e.length <= 10 && Number.isInteger(e[0]) && (!i || e[0] >= log[i - 1][0]) && 'doc'.includes(e[1]))) bad('战斗记录格式不对');
-    if (db.battle.end('done', row.id) !== 1) bad('这场战斗已经结算过了');
-    const res = b.quit ? { win: false, kills: {}, broken: [] } : await run({ init: JSON.parse(row.init), log });
+    if (!db.battle.hold(row.id)) bad('这场战斗正在结算');
+    let res; try { res = b.quit ? { win: false, kills: {}, broken: [] } : await run({ init: JSON.parse(row.init), log }); } catch (e) { db.battle.free(row.id); bad(e.message, 503); } db.battle.end('done', row.id);
     const p = touch(id), st = STAGE[row.stage]; let lit = !!row.lit && p.glow >= E.GLOW.cost; if (lit && res.win) { if (p.glow >= E.glowCap(p)) p.glowAt = Date.now(); p.glow -= E.GLOW.cost; }
     const first = res.win && !E.cleared(p, st.id), gain = E.settle(p, st, res, { lit, first, R }); if (res.win && (!p.route || STAGE[p.route].i < st.i)) p.route = st.id;
     return view(id, commit(id, p), { res: { win: res.win, why: res.why, t: res.t, downs: res.downs, dmg: res.dmg, taken: res.taken, broken: res.broken?.length || 0 }, gain });
   },
   async 'battle/sweep'(id, b) {
-    let p = touch(id); const st = STAGE[b.stage]; if (!st || !E.cleared(p, st.id)) bad('先通关一次，才能快速放映');
+    let p = touch(id); const st = own(STAGE, b.stage); if (!st || !E.cleared(p, st.id)) bad('先通关一次，才能快速放映');
     const n = Math.max(1, Math.min(20, b.n | 0, Math.floor(p.glow / E.GLOW.cost))); if (p.glow < E.GLOW.cost) bad('余辉不够点亮一场战斗');
-    const init = E.battleInit(p, st, 1, 2), res = await run({ init, seeds: Array.from({ length: n }, () => randomInt(1, 2 ** 31 - 1)) });
+    const init = E.battleInit(p, st, 1, 2); let res; try { res = await run({ init, seeds: Array.from({ length: n }, () => randomInt(1, 2 ** 31 - 1)) }); } catch (e) { bad(e.message, 503); }
     p = touch(id); const sum = { runs: 0, wins: 0, xp: 0, coin: 0, steel: 0, ember: 0, pages: 0, mats: {}, items: [], up: 0, over: 0 };
     for (const r of res) { if (p.glow < E.GLOW.cost) break; sum.runs++; if (r.win) { if (p.glow >= E.glowCap(p)) p.glowAt = Date.now(); p.glow -= E.GLOW.cost; sum.wins++; } const g = E.settle(p, st, r, { lit: true, first: false, R }); for (const k of ['xp', 'coin', 'steel', 'ember', 'pages', 'up', 'over']) sum[k] += g[k] || 0; for (const k in g.mats) sum.mats[k] = (sum.mats[k] || 0) + g.mats[k]; sum.items.push(...g.items); }
     return view(id, commit(id, p), { sum });
@@ -61,16 +62,16 @@ export const routes = {
   'calib'(id, b) { const p = touch(id), it = item(p, b.id), a = it.affix[b.i | 0] || bad('没有这条词条'); if (a[1] >= 1) bad('这条已经校准到满值'); pay(p, E.calibCost(it)); a[1] = Math.min(1, Math.round((a[1] + 0.08 + R() * 0.07) * 100) / 100); return view(id, commit(id, p)); },
   'salvage'(id, b) { const p = touch(id), ids = new Set((Array.isArray(b.ids) ? b.ids : []).slice(0, 200)), worn = new Set(Object.values(p.equip)), g = { steel: 0, ember: 0, n: 0 }; p.items = p.items.filter((it) => { if (!ids.has(it.id) || worn.has(it.id) || it.lock) return true; const s = E.salvageGain(it); g.steel += s.steel; g.ember += s.ember; g.n++; return false; }); if (!g.n) bad('没有可以拆解的构件'); p.steel += g.steel; p.ember += g.ember; return view(id, commit(id, p), { got: g }); },
   'craft'(id, b) {
-    const p = touch(id), relic = String(b.bp || '').startsWith('relic.') ? b.bp.slice(6) : ''; if (!p.bps[b.bp] || (relic ? !RELICS[relic] : !BLUEPRINTS[b.bp])) bad('还没有这张图纸'); if (p.items.length >= E.BAG) bad('仓库满了，先拆解一些');
+    const p = touch(id), relic = String(b.bp || '').startsWith('relic.') ? b.bp.slice(6) : ''; if (!own(p.bps, b.bp) || (relic ? !own(RELICS, relic) : !own(BLUEPRINTS, b.bp))) bad('还没有这张图纸'); if (p.items.length >= E.BAG) bad('仓库满了，先拆解一些');
     const slot = relic ? RELICS[relic].slot : BLUEPRINTS[b.bp].slot, craft = b.craft === 1 ? 1 : 0, lv = p.lv; pay(p, relic ? E.relicCost(p, lv) : E.craftCost(p, lv), relic);
     p.crafts = (p.crafts || 0) + 1; const x = R() * 100, r = relic ? (x < 25 ? 5 : 4) : p.crafts % 10 === 0 ? 5 : x < 6 ? 5 : x < 30 ? 4 : 3, it = E.rollItem(p, R, { lv, r, slot, maker: relic ? 'lamp' : BLUEPRINTS[b.bp].maker, craft }); if (relic) it.relic = relic; p.items.push(it);
     return view(id, commit(id, p), { item: it });
   },
-  'blueprint'(id, b) { const p = touch(id), B = BLUEPRINTS[b.bp] || bad('没有这张图纸'); if (p.bps[b.bp]) bad('已经有这张图纸了'); if (p.pages < B.pages) bad('图纸残页不够'); p.pages -= B.pages; p.bps[b.bp] = 1; return view(id, commit(id, p)); },
-  'frame'(id, b) { const p = touch(id), F = FRAMES[b.f] || bad('没有这台机体'); if (p.frames[b.f]) bad('已经拥有这台机体'); if (!F.get.pages) bad(`通关 ${F.get.stage} 后获得`); if (p.pages < F.get.pages) bad('图纸残页不够'); p.pages -= F.get.pages; p.frames[b.f] = { n: 0 }; return view(id, commit(id, p)); },
+  'blueprint'(id, b) { const p = touch(id), B = own(BLUEPRINTS, b.bp) || bad('没有这张图纸'); if (own(p.bps, b.bp)) bad('已经有这张图纸了'); if (p.pages < B.pages) bad('图纸残页不够'); p.pages -= B.pages; p.bps[b.bp] = 1; return view(id, commit(id, p)); },
+  'frame'(id, b) { const p = touch(id), F = own(FRAMES, b.f) || bad('没有这台机体'); if (own(p.frames, b.f)) bad('已经拥有这台机体'); if (!F.get.pages) bad(`通关 ${F.get.stage} 后获得`); if (p.pages < F.get.pages) bad('图纸残页不够'); p.pages -= F.get.pages; p.frames[b.f] = { n: 0 }; return view(id, commit(id, p)); },
   'squad'(id, b) { const p = touch(id), s = b.squad, pl = b.pilots || []; if (!Array.isArray(s) || s.length !== 3 || new Set(s).size !== 3 || !s.every((f) => E.hasFrame(p, f))) bad('编队需要三台不同的机体'); const q = [0, 1, 2].map((i) => (E.pilotOk(p, pl[i]) ? pl[i] : '')); const seen = new Set(); p.squad = [...s]; p.pilots = q.map((x) => (x && !seen.has(x) ? (seen.add(x), x) : '')); return view(id, commit(id, p)); },
-  'card'(id, b) { const p = touch(id); if (!FRAMES[b.f]) bad('没有这台机体'); const c = b.card ? E.cleanCard(b.card) : null; if (b.card && (!c || !c.rules.length)) bad('战术卡至少要有一条规则'); if (c) p.cards[b.f] = c; else delete p.cards[b.f]; return view(id, commit(id, p)); },
-  'room'(id, b) { const p = touch(id); if (!E.ROOMS[b.id]) bad('没有这个房间'); const l = E.roomLv(p, b.id); if (l >= 10) bad('已经是最高级'); pay(p, E.roomCost(l)); p.rooms[b.id] = l + 1; return view(id, commit(id, p)); },
+  'card'(id, b) { const p = touch(id); if (!own(FRAMES, b.f)) bad('没有这台机体'); const c = b.card ? E.cleanCard(b.card) : null; if (b.card && (!c || !c.rules.length)) bad('战术卡至少要有一条规则'); if (c) p.cards[b.f] = c; else delete p.cards[b.f]; return view(id, commit(id, p)); },
+  'room'(id, b) { const p = touch(id); if (!own(E.ROOMS, b.id)) bad('没有这个房间'); const l = E.roomLv(p, b.id); if (l >= 10) bad('已经是最高级'); pay(p, E.roomCost(l)); p.rooms[b.id] = l + 1; return view(id, commit(id, p)); },
   'route'(id, b) { const p = touch(id); if (!E.cleared(p, b.stage)) bad('只能选择通关过的关卡'); const off = E.settleOffline(p, Date.now(), R); p.route = b.stage; return view(id, commit(id, p), { off: off && off.real >= 0.1 ? off : null }); },
   'plain'() { const now = Date.now(); return { ok: 1, n: db.playerCount(), lights: db.lights(400).map((r) => [r.id, r.name, r.lv, r.stage, Math.round((now - r.seen) / 60000)]), top: db.top() }; },
   'raid'(id) { return { ok: 1, ...raid.info(id) }; },

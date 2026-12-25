@@ -90,7 +90,7 @@ function test(B, u, r, card) {
 // 放映：战术卡从上到下第一条成立的生效。即将中招、橙色预兆会打断当前指令。
 export function decide(B, u) {
   if (u.act === 'over' || !u.alive) return;
-  if (u.drv === 1 && !u.ord && u.q && u.q.length) { const q = u.q.shift(); u.ord = makeOrder(B, u, q.k, q); return; }
+  if (u.drv === 1 && !u.ord && u.q && u.q.length) { const q = u.q.shift(); u.ord = makeOrder(B, u, q.k, q); u.v.auto = 0; return; }
   const card = u.card || CARDS.steady;
   if (u.ord) {
     if ((B.t + u.id) % 5 || u.drv === 1) return;
@@ -108,7 +108,7 @@ export function decide(B, u) {
   function set(i, r) {
     let sel = {}; const o = r.c === 'orange' ? orangeFoe(B, u) : null;
     if (o) sel = { tgt: o.id, part: pickPart(o, card.p) };
-    u.ord = makeOrder(B, u, r.o, { sel: card.t, psel: card.p, a: r.a, ...sel }); u.v.rule = i;
+    u.ord = makeOrder(B, u, r.o, { sel: card.t, psel: card.p, a: r.a, ...sel }); u.v.rule = i; u.v.auto = 1;
     if (u.ord.k === 'press' || u.ord.k === 'heavy' || u.ord.k === 'rush') u.ord.d = T(1.6);
   }
 }

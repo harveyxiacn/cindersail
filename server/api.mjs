@@ -32,7 +32,7 @@ export const routes = {
   'battle/start'(id, b) {
     const p = touch(id), st = STAGE[b.stage]; if (!st || !E.unlocked(p, st.id)) bad('这一关还没有解锁');
     const lit = !!b.lit && p.glow >= E.GLOW.cost, drv = [0, 1, 2].includes(b.drv) ? b.drv : 2;
-    const init = E.battleInit(p, st, randomInt(1, 2 ** 31 - 1), 2); init.squad[0].drv = drv; if (drv === 1) init.squad.forEach((s) => (s.drv = 1));
+    const init = E.battleInit(p, st, randomInt(1, 2 ** 31 - 1), 2); init.squad[0].drv = drv;
     db.battle.void(id); const bid = db.makeCode(); db.battle.add(bid, id, st.id, init.seed, JSON.stringify(init), lit ? 1 : 0, Date.now());
     return view(id, p, { id: bid, init, lit });
   },

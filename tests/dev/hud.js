@@ -1,0 +1,9 @@
+// 带界面的战斗：?s=1-1&mode=0|1|2&t=300（先快进到 t，再真实跑一小段）
+import { Engine } from '../src/render/engine.js'; import { Session } from '../src/battle/session.js'; import { STAGE } from '../shared/stages.js'; import { CARDS, defaultCard } from '../shared/orders.js'; import { step } from '../shared/kernel.js';
+const q = new URLSearchParams(location.search), st = STAGE[q.get('s') || '1-1'], A = (L) => 100 * 1.055 ** (L - 1), sq = (q.get('sq') || 'dengxin,shuange,cetian').split(','), mode = +(q.get('mode') || 0), P = ['songli', 'abo', 'huosanjiao'];
+const init = { seed: +(q.get('seed') || 7), stage: st, refHp: 12 * A(st.lv), mobHp: 6.75 * A(st.lv), squad: sq.map((f, i) => ({ f, p: P[i], atk: A(st.lv + 2), hp: 12 * A(st.lv + 2), def: 0, k: {}, card: CARDS[defaultCard(f)], drv: 2 })) };
+if (q.get('tips') === '0') localStorage.setItem('cindersail.tips', JSON.stringify(['m1', 'm2', 'go', 'go2', 'blaze', 'vent', 'orange', 'red', 'part', 'over']));
+const E = new Engine(document.getElementById('gl'), 'low'); E.auto = false; const s = (window.S = new Session({ E, stageEl: document.getElementById('ui'), canvas: E.canvas, overlay: document.getElementById('ov'), init, title: st.id + ' ' + st.n, mode: 2, opt: { nolock: true }, onEnd: (r) => { window.END = r; }, onQuit: () => {} }));
+const T = +(q.get('t') || 200); s.view.quiet = true; while (s.B.t < T && s.B.status === 'run') step(s.B, s.cmds); s.view.quiet = false; s.setMode(mode);
+for (let i = 0; i < +(q.get('n') || 24); i++) s.update(1 / 30); const calm = () => { document.title = 'done'; }; window.DONE = { t: s.B.t, st: s.B.status, frozen: s.frozen, why: s.reason, fore: s.fore, calls: E.stat.calls }; setTimeout(calm, 60);
+if (q.get('live')) { let l = performance.now(); const f = (n) => { s.update(Math.min(0.1, (n - l) / 1000)); l = n; requestAnimationFrame(f); }; requestAnimationFrame(f); }

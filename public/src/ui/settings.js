@@ -1,0 +1,11 @@
+import { h, modal, store, toast } from './dom.js';
+import { volume, sfx } from '../audio.js';
+import { S, api } from '../net.js';
+export const opts = () => ({ calm: store.get('calm', matchMedia('(prefers-reduced-motion:reduce)').matches), autofire: store.get('autofire', undefined), nolock: store.get('nolock', false), quality: store.get('quality', 'auto') });
+const row = (n, d, c) => h('label.set', h('span', h('b', n), d && h('i', d)), c), slide = (k) => h('input', { type: 'range', min: '0', max: '1', step: '0.05', value: String(volume(k)), oninput: (e) => { volume(k, +e.target.value); if (k === 's') sfx('ui'); } }), tick = (k, v, f) => h('input', { type: 'checkbox', checked: v, onchange: (e) => { store.set(k, e.target.checked); f?.(e.target.checked); } });
+export function openSettings(sess) {
+  const o = opts(); modal('设置', h('div.sets', row('声音', '', h('input', { type: 'checkbox', checked: volume('on'), onchange: (e) => volume('on', e.target.checked) })), row('配乐', '', slide('m')), row('音效', '', slide('s')), row('画质', '自动会按帧率调整', h('select', { onchange: (e) => { store.set('quality', e.target.value); window.__E?.setQuality(e.target.value); } }, [['auto', '自动'], ['high', '高'], ['low', '低']].map(([v, n]) => h('option', { value: v, selected: v === o.quality }, n)))),
+    row('减弱闪光与震动', '', tick('calm', o.calm, (v) => { if (sess) { sess.view.o.calm = v; sess.view.rig.soft = v; } })), row('自动主炮', '不用按住，有目标就开火', tick('autofire', !!(o.autofire ?? matchMedia('(pointer:coarse)').matches), (v) => { if (sess) sess.input.auto = v; })), row('不锁定鼠标', '即时模式下用拖动转镜头', tick('nolock', o.nolock, (v) => { if (sess) sess.input.noLock = v; })),
+    !sess && S.p && h('div.code', h('b', '续灯码'), h('p', '换设备或清缓存后，用它找回存档。请自己保管好，别发给别人。'), h('div', h('code', S.code), h('button.btn', { onclick: async () => { try { await navigator.clipboard.writeText(S.code); toast('已复制'); } catch { toast('复制失败，请手动选中', 1); } } }, '复制'))),
+    !sess && S.p && h('div.code', h('b', '名字'), h('div', h('input', { id: 'nm', value: S.p.name, maxlength: '12', 'aria-label': '名字' }), h('button.btn', { onclick: async () => { try { await api('rename', { name: document.getElementById('nm').value }); toast('改好了'); } catch (e) { toast(e.message, 1); } } }, '修改')))), [['完成', null, 'pri']]);
+}

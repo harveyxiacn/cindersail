@@ -1,0 +1,6 @@
+node_modules/
+data/
+deploy/local/
+*.log
+.DS_Store
+tests/out/

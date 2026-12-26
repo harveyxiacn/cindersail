@@ -7,7 +7,7 @@ export const rgb = (h) => { let c = C.get(h); if (!c) { const n = parseInt(h.sli
 
 export class Kit {
   constructor(pal) { this.pal = pal; this.n = {}; this.cur = null; this.node('root'); this.ctx = null; this.neg = false; this.links = {}; }
-  node(name, parent = 'root', x = 0, y = 0, z = 0) { this.n[name] = { name, parent: name === 'root' ? null : parent, at: [x, y, z], p: [], c: [], g: [] }; this.cur = this.n[name]; return this; }
+  node(name, parent = 'root', x = 0, y = 0, z = 0) { this.n[name] = { name, parent: name === 'root' ? null : parent, at: [x, y, z], p: [], c: [], g: [], tf: [] }; this.cur = this.n[name]; return this; }
   on(name) { this.cur = this.n[name]; return this; }
   // 骨骼的静止朝向（度数为弧度），动画在它之上叠加。
   rot(x = 0, y = 0, z = 0) { this.cur.rot = [x, y, z]; return this; }
@@ -30,6 +30,8 @@ export class Kit {
     const { x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, s = 1, glow = 0 } = o, c = rgb(this.pal[col] || col);
     const cx = Math.cos(rx), sx = Math.sin(rx), cy = Math.cos(ry), sy = Math.sin(ry), cz = Math.cos(rz), sz = Math.sin(rz), q = this.cur, fl = o.flip ? -1 : 1;
     const m = this.ctx, e = m && m.elements, swap = (fl < 0) !== this.neg;
+    const sm = o.smooth ? 1 : 0;
+    for (let i = 0, n = tris.length / 3; i < n; i++) q.tf.push(sm);
     for (const t of tris) {
       let [a, b, d] = t; a *= s * fl; b *= s; d *= s;
       let u = b * cx - d * sx, v = b * sx + d * cx; b = u; d = v;
@@ -96,6 +98,27 @@ function orient(T) { let c = [0, 0, 0]; for (const p of T) for (let k = 0; k < 3
 function geom(q) {
   const P = new Float32Array(q.p), N = new Float32Array(P.length);
   for (let i = 0; i < P.length; i += 9) { const ax = P[i + 3] - P[i], ay = P[i + 4] - P[i + 1], az = P[i + 5] - P[i + 2], bx = P[i + 6] - P[i], by = P[i + 7] - P[i + 1], bz = P[i + 8] - P[i + 2]; let x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx; const l = Math.hypot(x, y, z) || 1; x /= l; y /= l; z /= l; for (let j = 0; j < 9; j += 3) { N[i + j] = x; N[i + j + 1] = y; N[i + j + 2] = z; } }
+  const tf = q.tf;
+  if (tf && tf.some((v) => v)) {
+    // 曲面板件：按共享顶点位置平均同组面法线，保留其他装甲的硬边。
+    const acc = new Map(), keyOf = (i) => `${Math.round(P[i] * 1000)},${Math.round(P[i + 1] * 1000)},${Math.round(P[i + 2] * 1000)}`;
+    for (let tri = 0; tri < tf.length; tri++) {
+      if (!tf[tri]) continue;
+      const i = tri * 9, x = N[i], y = N[i + 1], z = N[i + 2];
+      for (let j = 0; j < 9; j += 3) {
+        const key = keyOf(i + j); let a = acc.get(key); if (!a) acc.set(key, (a = [0, 0, 0]));
+        a[0] += x; a[1] += y; a[2] += z;
+      }
+    }
+    for (let tri = 0; tri < tf.length; tri++) {
+      if (!tf[tri]) continue;
+      const i = tri * 9;
+      for (let j = 0; j < 9; j += 3) {
+        const a = acc.get(keyOf(i + j)), l = Math.hypot(a[0], a[1], a[2]) || 1;
+        N[i + j] = a[0] / l; N[i + j + 1] = a[1] / l; N[i + j + 2] = a[2] / l;
+      }
+    }
+  }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3));
   g.setAttribute('tone', new THREE.BufferAttribute(new Uint8Array(q.c.map((v) => Math.round(v * 255))), 3, true)); g.setAttribute('glow', new THREE.BufferAttribute(new Uint8Array(q.g.map((v) => Math.round(v * 255))), 1, true));

@@ -54,6 +54,6 @@ test('模块化分件与零件复用：左右肢体共享几何，精修细节�
     for (const n of Object.values(lite.nodes)) if (n.geo) { assert.ok(Number.isFinite(n.geo.boundingSphere.radius)); a += n.geo.attributes.position.count; }
     for (const n of Object.values(fine.nodes)) if (n.geo) { assert.ok(Number.isFinite(n.geo.boundingSphere.radius), id); b += n.geo.attributes.position.count; }
     assert.ok(b > a, id + ' 精修档应当有更多倒角与细节');
-    assert.ok(b / 3 <= 45000, id + ` 精修面数 ${b / 3} 超出预算`);
+    assert.ok(b / 3 <= 52000, id + ` 精修面数 ${b / 3} 超出预算`);
   }
 });

@@ -8,13 +8,13 @@ import { buildShield, buildWeapons } from './parts/weapons.js';
 
 const PROFILE_WANMEI = {
   id: 'wanmei', motion: 'perfect',
-  colors: { main: '#e9e7df', sec: '#24509b', acc: '#c22f2a', acc2: '#f0c330', dark: '#1a202b', eye: '#78f5c0', glow: '#6db8ff', metal: '#8d98a4', sub: '#2b3543' },
+  colors: { main: '#eef1f5', sec: '#2148ad', acc: '#cc2633', acc2: '#f4c537', dark: '#171d27', eye: '#7df7d2', glow: '#68bcff', metal: '#a3aebb', sub: '#29313f' },
   gear: { head: 'hero', chest: 'hero', shoulder: 'standard', pack: 'aile', shield: 'strike', sword: 'greatsword', rifle: 'beam' },
 };
 
 const PROFILE_ZAKU = {
   id: 'zaku', motion: 'zaku',
-  colors: { main: '#5d7245', sec: '#3d4b2c', acc: '#d27b2c', acc2: '#b3332a', dark: '#1b2026', eye: '#ff5b8b', glow: '#ff7466', metal: '#7b848d', sub: '#2c333c' },
+  colors: { main: '#718a5a', sec: '#3e5132', acc: '#c76b26', acc2: '#b8322e', dark: '#13191c', eye: '#ff6682', glow: '#ff7c5e', metal: '#a9b3b2', sub: '#232d2f' },
   gear: { head: 'monoeye', chest: 'zaku', shoulder: 'spike', pack: 'zaku', shield: 'zaku', sword: 'hawk', rifle: 'zaku' },
 };
 

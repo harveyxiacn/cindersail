@@ -10,6 +10,36 @@ export const c3 = (k, col) => k.pal[col] || col;
 // 带倒角的装甲板。lite 档位里自动退化为平面挤出板，保持轮廓与挂点一致。
 export const panel = (k, pts, depth, col, o = {}, cut = 0.055) => bevelPanel(k, pts, depth, col, o, cut);
 
+// 细小贴纸/警示标记：亮色底 + 深色符号，只出现在精修档。
+export function decal(k, x, y, z, o = {}) {
+  if (!k.fine) return;
+  const { w = .36, h = .1, col = '#f4efdd', ink = INK, rx = 0, ry = 0, rz = 0 } = o;
+  k.with({ x, y, z, rx, ry, rz }, () => {
+    k.box(w, h, .018, col, { k: .006 });
+    k.box(w * .4, h * .3, .026, ink, { x: -w * .18, k: .003 });
+    k.box(w * .11, h * .46, .026, ink, { x: w * .07, k: .003 });
+    k.box(w * .11, h * .46, .026, ink, { x: w * .22, k: .003 });
+  });
+}
+
+// 圆角套甲：沿竖直 y 轴放样的圆角矩形壳体，用于肩甲、胸甲、腿甲和头盔等大曲面。
+// secs = [[y, 半宽x, 半深z, z中心, x中心], ...]；sq 越大越接近方盒，n 控制圆周分段。
+export function shell(k, secs, col, o = {}) {
+  const { x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, n = 12, sq = 0.55, ...rest } = o;
+  const hs = secs.map(([yy, w, d, cz = 0, cx = 0]) => [yy, w, d, -(cz || 0), cx || 0]);
+  k.with({ x, y, z, rx: rx - H, ry, rz }, () => k.hull(hs, col, { n, sq, smooth: true, ...rest }));
+  return k;
+}
+
+// 横向套甲：沿 x 轴放样的圆角壳体（用于肩甲、护腕等左右延伸的曲面）。
+// secs = [[x, 半深z, 半高y, y中心, z中心], ...]
+export function shellX(k, secs, col, o = {}) {
+  const { x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, n = 12, sq = 0.55, ...rest } = o;
+  const hs = secs.map(([xx, d, h, cy = 0, cz = 0]) => [xx, d, h, cy || 0, -(cz || 0)]);
+  k.with({ x, y, z, rx, ry: (ry || 0) + H, rz }, () => k.hull(hs, col, { n, sq, smooth: true, ...rest }));
+  return k;
+}
+
 // 零件内部的渗线/接缝：贴着表面的细黑线，只在精修档位生成。
 export function seam(k, pts, col = INK, r = 0.022, o = {}) {
   if (!k.fine) return;

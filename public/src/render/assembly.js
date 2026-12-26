@@ -3,11 +3,18 @@ import * as THREE from '../../vendor/three/three.module.js';
 import { buildMech } from './mechs.js';
 import { MOTIONS } from './motions.js';
 
+// 表面材质参数：[金属度, 粗糙度, 光学平涂]；颜色来自顶点；金属漆与钢/金/枪铁按色相区分。
 export function finish(r,g,b,glow) {
   if (glow > .6 || (b > 230 && g > 230 && r < 128)) return [0,.21,1]; // 光学件
-  if (r > 170 && r > g*1.18 && g > 105 && b < 130) return [.8,.29,0];
-  if (Math.max(r,g,b) < 166 || (r < 202 && b > r && g > r && b-g < 20)) return [.73,.34,0];
-  return [.18,.385,0]; // 漆面
+  const mx=Math.max(r,g,b), mn=Math.min(r,g,b), lum=(r+g+b)/3;
+  if (r > 155 && g > 65 && b < 118 && r > g*1.42) return [.98,.13,0]; // 橙铜/警示橙
+  if (r > 150 && g > 95 && b < 135 && r > g*1.08 && g > b*1.15) return [1,.1,0]; // 金属金/黄铜
+  if (r > 135 && r > g*1.34 && r > b*1.34) return [.95,.14,0]; // 红色金属漆
+  if (b > r*1.07 && b > g*.94) return [.94,.14,0]; // 蓝/紫金属漆
+  if (g > r*1.02 && g > b*1.08) return [.92,.15,0]; // 绿金属漆
+  if (mn > 142) return [.74,.15,0]; // 珠光白/浅灰
+  if (lum > 62) return [1,.2,0]; // 银灰/合金钢
+  return [.88,.27,0]; // 枪铁/深色内构与橡胶
 }
 
 function shift(key, at) {

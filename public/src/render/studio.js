@@ -34,35 +34,55 @@ in vec3 world, n, base, spec;
 in float depth, heat;
 uniform vec3 sun;
 ${shadow}
-// 柔光箱在喷漆钢板与裸露金属上产生不同宽度的反射。
-vec3 softbox(vec3 r, float blur) {
-  vec3 env = mix(vec3(.049,.053,.069),vec3(.22,.31,.45),r.y*.5+.5);
-  env += vec3(1.25,1.11,.99)*smoothstep(.7-blur,.98,r.y);
-  env += vec3(.82,1.19,1.8) * smoothstep(.87-blur,.996,dot(r, normalize(vec3(1.,.23,-.62))));
-  env += vec3(1.65,1.31,.97) * smoothstep(.93-blur,.993,dot(r, normalize(vec3(-1.,.23,.68))));
-  env += vec3(.88,.53,.27) * smoothstep(.94-blur,.996,dot(r, normalize(vec3(-.64,.02,-1.))));
-  return env;
+float hash21(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
+// 摄影棚反射环境：顶部柔光、正面主灯、冷色轮廓灯条、暖色侧灯与地面反光。
+vec3 studioEnv(vec3 r, float blur) {
+  vec3 e = mix(vec3(.024,.03,.042), vec3(.15,.19,.26), smoothstep(-.72,.6,r.y));
+  e += vec3(1.2,1.1,.96)*smoothstep(.54-blur,.98,r.y)*.42;
+  e += vec3(3.3,3.12,2.86)*smoothstep(.86-blur,.992,dot(r, normalize(vec3(-.5,.46,.74))));
+  e += vec3(2.1,2.5,3.1)*smoothstep(.9-blur,.994,dot(r, normalize(vec3(.86,.16,.48))))*smoothstep(.02,.55,r.y*.7+.2);
+  e += vec3(1.7,1.1,.62)*smoothstep(.92-blur,.996,dot(r, normalize(vec3(-.88,-.12,-.46))));
+  e += vec3(1.1,1.16,1.24)*smoothstep(.95-blur,.998,dot(r, normalize(vec3(.12,.82,-.56))))*.75;
+  e += vec3(.2,.15,.11)*smoothstep(-.15,-.85,r.y)*.55;
+  return e;
 }
 void main(){
   vec3 N=normalize(n)*(gl_FrontFacing ? 1. : -1.);
   vec3 V=vec3(0.,0.,1.), L=mat3(viewMatrix)*sun;
   float nv=max(.0,N.z), nl=max(0.,dot(N,L)), metal=spec.x, rough=spec.y;
   vec3 albedo=pow(base,vec3(2.2));
-  vec3 F0=mix(vec3(.042),albedo,metal);
-  vec3 fresnel=F0+(1.-F0)*pow(1.-nv,5.);
+  // 金属漆微颗粒、拉丝与粗糙度起伏
+  float grain=hash21(floor(world.xy*190.+world.z*137.))-.5;
+  float brush=sin(world.y*260.+world.x*48.)*.5+.5;
+  float micro=mix(grain,brush-.5,.34)*.055;
+  float mr=clamp(rough+micro*(.6+metal*.8),.06,.86);
+  float metalness=clamp(metal+micro*.2,0.,1.);
+  vec3 F0=mix(vec3(.04),albedo,metalness);
   float vis=shade(world,.00053+.00163*(1.-nl),.00059);
   vec3 nw=N*mat3(viewMatrix);
-  vec3 amb=mix(vec3(.095,.093,.11),vec3(.43,.53,.7),.5+.5*nw.y);
-  vec3 diffuse=albedo*(1.-metal*.88)*(amb+vec3(1.46,1.29,1.15)*vis*nl);
-  float nh=max(0.,dot(N,normalize(L+V)));
-  float gloss=pow(nh,mix(160.,24.,rough))*7.;
-  vec3 c=diffuse+fresnel*(softbox(reflect(-V,N),rough*.28)+vis*gloss);
-  c+=vec3(.19,.44,.83)*pow(max(0.,dot(N,normalize(vec3(.84,.44,-.49)))),2.)*(1.-nv);
-  c+=vec3(.65,.27,.093)*pow(max(0.,dot(N,normalize(vec3(-.97,.26,-.47)))),3.);
-  c+=vec3(1.,.32,.035)*heat*.16;
-  c=mix(c,albedo*1.93+base*.04,spec.z*.92);
-  c=pow(c/(c+.62)*1.24,vec3(.485));
-  color=vec4(c,spec.z);
+  vec3 amb=mix(vec3(.06,.065,.078),vec3(.34,.42,.55),.5+.5*nw.y);
+  vec3 sunC=vec3(1.56,1.44,1.29);
+  vec3 diffuse=albedo*(1.-metalness*.92)*(amb+sunC*vis*nl*.48);
+  vec3 R=reflect(-V,N);
+  vec3 F=F0+(max(vec3(1.-mr),F0)-F0)*pow(1.-nv,5.);
+  vec3 env=studioEnv(R,mr*.5);
+  vec3 col=diffuse+F*env*(.72+.28*vis);
+  // 直接光高光
+  vec3 Hv=normalize(L+V);
+  float nh=max(0.,dot(N,Hv)), a=max(.025,mr*mr);
+  float D=a*a/(3.14159*pow(nh*nh*(a*a-1.)+1.,2.));
+  col+=mix(vec3(.04),albedo,metalness)*min(D,80.)*nl*vis*.82;
+  // 漆面清漆层
+  float coat=(1.-smoothstep(.38,.82,metal))*(.35+.65*(1.-smoothstep(.12,.42,rough)));
+  vec3 envC=studioEnv(reflect(-V,N),.012+mr*.1);
+  float Fc=.04+(1.-.04)*pow(1.-nv,5.);
+  col+=envC*(Fc*.95+vec3(.03))*coat;
+  col+=vec3(.17,.36,.66)*pow(max(0.,dot(N,normalize(vec3(.84,.44,-.49)))),2.)*(1.-nv)*(.42+.34*metalness);
+  col+=vec3(.42,.24,.10)*pow(max(0.,dot(N,normalize(vec3(-.97,.26,-.47)))),3.)*(.32+.28*metalness);
+  col+=vec3(1.,.32,.035)*heat*.16;
+  col=mix(col,albedo*1.93+base*.04,spec.z*.92);
+  col=pow(col/(col+.6)*1.28,vec3(.485));
+  color=vec4(col,spec.z);
   // 将深度的整数与小数分开，近看平面时半精度贴图也不易出现暗带。
   dataOut=vec4(N.xy*.5+.5,fract(depth),floor(depth)/64.);
 }`;

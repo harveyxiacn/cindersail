@@ -42,6 +42,8 @@ void main(){ vec3 n=normalize(vN); if(!gl_FrontFacing) n=-n; vec2 fc=gl_FragCoor
  vec3 sh=mix(alb*.42,uDeep,.42); vec3 c=mix(sh,alb,ht);
  c=mix(c,mix(alb,uLight,.55),step(.86,nl)*.6);
  vec3 V=normalize(cameraPosition-vW); float rim=1.-max(dot(n,V),0.); c=mix(c,mix(uLight,uHeatC,.25),step(.74,rim)*step(-.3,nl)*.5);
+ float spec=pow(max(dot(reflect(-uSun,n),V),0.),30.); c+=mix(vec3(1.,.97,.9),vC,.55)*spec*.34;
+ c+=mix(vec3(1.,.98,.94),vC,.65)*pow(rim,3.)*.08;
  c=mix(c,c*vec3(.32,.36,.45),uDark*.75);
  float e=0.; if(vE>0.){ c=mix(c,vC,vE); e=vE*.55; } if(vG>0.){ float h=vF.x; vec3 hc=heatRamp(h); float k=vG*smoothstep(.08,.3,h); c=mix(c,hc,k); e=max(e,vG*smoothstep(.3,1.,h)); }
  c=fogged(c,vD,fc); c=mix(c,vec3(1.,.98,.92),vF.y); e=max(e,vF.y*.4);

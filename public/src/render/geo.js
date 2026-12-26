@@ -6,24 +6,49 @@ const C = new Map();
 export const rgb = (h) => { let c = C.get(h); if (!c) { const n = parseInt(h.slice(1), 16); C.set(h, (c = [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255])); } return c; };
 
 export class Kit {
-  constructor(pal) { this.pal = pal; this.n = {}; this.cur = null; this.node('root'); }
+  constructor(pal) { this.pal = pal; this.n = {}; this.cur = null; this.node('root'); this.ctx = null; this.neg = false; this.links = {}; }
   node(name, parent = 'root', x = 0, y = 0, z = 0) { this.n[name] = { name, parent: name === 'root' ? null : parent, at: [x, y, z], p: [], c: [], g: [] }; this.cur = this.n[name]; return this; }
   on(name) { this.cur = this.n[name]; return this; }
   // 骨骼的静止朝向（度数为弧度），动画在它之上叠加。
   rot(x = 0, y = 0, z = 0) { this.cur.rot = [x, y, z]; return this; }
   // 可开合的翼、护板：随展帆滑杆展开，也由动作层驱动。
   hinge(name, axis, shut, open, sc = null) { (this.hinges ||= []).push([name, axis, shut, open, sc]); return this; }
+  // 同一个零件在左右两侧完全对称时，直接共享已经生成的 BufferGeometry，不重复占显存。
+  reuse(target, source) { this.links[target] = source; return this; }
+  // 子零件装配坐标系：在局部位置/朝向里建模，再装进当前节点。
+  with(o, fn) {
+    const prev = this.ctx, prevNeg = this.neg, s = o.s ?? 1;
+    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(o.rx || 0, o.ry || 0, o.rz || 0, o.order || 'XYZ'));
+    const m = new THREE.Matrix4().compose(new THREE.Vector3(o.x || 0, o.y || 0, o.z || 0), q,
+      new THREE.Vector3(o.sx ?? s, o.sy ?? s, o.sz ?? s));
+    this.ctx = prev ? prev.clone().multiply(m) : m; this.neg = this.ctx.determinant() < 0;
+    try { fn(); } finally { this.ctx = prev; this.neg = prevNeg; }
+    return this;
+  }
   // tris: 每三个点一个三角形；o: x y z rx ry rz s glow
   push(tris, col, o = {}) {
     const { x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, s = 1, glow = 0 } = o, c = rgb(this.pal[col] || col);
     const cx = Math.cos(rx), sx = Math.sin(rx), cy = Math.cos(ry), sy = Math.sin(ry), cz = Math.cos(rz), sz = Math.sin(rz), q = this.cur, fl = o.flip ? -1 : 1;
-    for (const t of tris) { let [a, b, d] = t; a *= s * fl; b *= s; d *= s; let u = b * cx - d * sx, v = b * sx + d * cx; b = u; d = v; u = a * cy + d * sy; v = -a * sy + d * cy; a = u; d = v; u = a * cz - b * sz; v = a * sz + b * cz; q.p.push(u + x, v + y, d + z); q.c.push(c[0], c[1], c[2]); q.g.push(glow); }
-    if (fl < 0) { const n = tris.length * 3, st = q.p.length - n; for (let i = st; i < q.p.length; i += 9) for (let j = 0; j < 3; j++) { const m = q.p[i + 3 + j]; q.p[i + 3 + j] = q.p[i + 6 + j]; q.p[i + 6 + j] = m; } }
+    const m = this.ctx, e = m && m.elements, swap = (fl < 0) !== this.neg;
+    for (const t of tris) {
+      let [a, b, d] = t; a *= s * fl; b *= s; d *= s;
+      let u = b * cx - d * sx, v = b * sx + d * cx; b = u; d = v;
+      u = a * cy + d * sy; v = -a * sy + d * cy; a = u; d = v;
+      u = a * cz - b * sz; v = a * sz + b * cz; a = u + x; b = v + y; d += z;
+      if (e) { const X = e[0] * a + e[4] * b + e[8] * d + e[12], Y = e[1] * a + e[5] * b + e[9] * d + e[13], Z = e[2] * a + e[6] * b + e[10] * d + e[14]; a = X; b = Y; d = Z; }
+      q.p.push(a, b, d); q.c.push(c[0], c[1], c[2]); q.g.push(glow);
+    }
+    if (swap) { const n = tris.length * 3, st = q.p.length - n; for (let i = st; i < q.p.length; i += 9) for (let j = 0; j < 3; j++) { const t = q.p[i + 3 + j]; q.p[i + 3 + j] = q.p[i + 6 + j]; q.p[i + 6 + j] = t; } }
     return this;
   }
   // 收口盒：t 顶面缩放 [x,z]，k 竖棱倒角，sh 顶面前后平移
   box(w, h, d, col, o = {}) {
     const [tx, tz] = o.t || [1, 1], k = Math.min(o.k ?? 0.12 * Math.min(w, d), w / 2, d / 2), sh = o.sh || 0;
+    if (k <= 0.036) { // 小倒角/薄片直接用四角棱柱，省去看不见的倒角环
+      const A = [[-w / 2, -h / 2, -d / 2], [w / 2, -h / 2, -d / 2], [w / 2, -h / 2, d / 2], [-w / 2, -h / 2, d / 2]];
+      const B = A.map(([x, y, z]) => [x * tx, -y, z * tz + sh]);
+      return this.push(loft(A, B), col, o);
+    }
     const ring = (W, D, K) => [[-W / 2 + K, -D / 2], [W / 2 - K, -D / 2], [W / 2, -D / 2 + K], [W / 2, D / 2 - K], [W / 2 - K, D / 2], [-W / 2 + K, D / 2], [-W / 2, D / 2 - K], [-W / 2, -D / 2 + K]];
     const A = ring(w, d, k).map(([x, z]) => [x, -h / 2, z]), B = ring(w * tx, d * tz, k * Math.min(tx, tz)).map(([x, z]) => [x, h / 2, z + sh]);
     return this.push(loft(A, B), col, o);
@@ -56,6 +81,7 @@ export class Kit {
   build() {
     const out = {};
     for (const k in this.n) { const q = this.n[k]; out[k] = { parent: q.parent, at: q.at, ...(q.rot ? { rot: q.rot } : {}), geo: q.p.length ? geom(q) : null }; }
+    for (const to in this.links) { const from = this.links[to]; if (out[to] && out[from]?.geo) out[to].geo = out[from].geo; }
     const bones = Object.keys(this.n).map((name) => ({ name, parent: this.n[name].parent }));
     return { nodes: out, bones, hinges: this.hinges || [], sails: this.sails || [], spins: this.spins || [], swaps: this.swaps || [], motion: this.motion || null, skeletal: !!this.skeletal, muzzle: this.muzzle || [0, 7, 3] };
   }

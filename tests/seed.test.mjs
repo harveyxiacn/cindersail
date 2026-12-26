@@ -42,3 +42,18 @@ test('五种 SEED 机体技各自产生对应效果', () => {
     check(u, B);
   }
 });
+
+test('模块化分件与零件复用：左右肢体共享几何，精修细节更多且没有坏点', async () => {
+  const { buildMech } = await import('../public/src/render/mechs.js');
+  for (const id of [...SEED_PROFILES.map((p) => p.id), 'wanmei', 'zaku']) {
+    const lite = buildMech(id, {}, false), fine = buildMech(id, {}, true);
+    for (const k of ['leg', 'shin', 'foot', 'toe', 'arm', 'fore']) {
+      assert.ok(fine.nodes[k + 'L'].geo && fine.nodes[k + 'L'].geo === fine.nodes[k + 'R'].geo, `${id} ${k} 左右未复用同一份几何`);
+    }
+    let a = 0, b = 0;
+    for (const n of Object.values(lite.nodes)) if (n.geo) { assert.ok(Number.isFinite(n.geo.boundingSphere.radius)); a += n.geo.attributes.position.count; }
+    for (const n of Object.values(fine.nodes)) if (n.geo) { assert.ok(Number.isFinite(n.geo.boundingSphere.radius), id); b += n.geo.attributes.position.count; }
+    assert.ok(b > a, id + ' 精修档应当有更多倒角与细节');
+    assert.ok(b / 3 <= 45000, id + ` 精修面数 ${b / 3} 超出预算`);
+  }
+});

@@ -120,7 +120,7 @@ kbd { font: 600 12px/1 var(--num); padding: 3px 6px; border: 1px solid var(--lin
   .title::before { background: linear-gradient(90deg,#091421dd, #09142166 46%, transparent 77%); }
 }
 @media (max-aspect-ratio: 9/10), (max-width: 610px) and (min-height: 520px) {
-  .title { --width: min(86vw,365px); align-items: center; padding: calc(var(--st) + 6vh) 0 calc(3vh + var(--sb)); justify-content: space-between; background-size: auto 72%; background-position: 79% top; }
+  .title { --width: min(86vw,365px); align-items: center; padding: calc(var(--st) + 6vh) 0 calc(3vh + var(--sb)); justify-content: space-between; background-size: auto 64%; background-position: 82% 15%; }
   .title::before { background: linear-gradient(0deg,#081321 29%,#091421da 41%,transparent 66%), linear-gradient(120deg,#091421ed,transparent 44%); }
   .title .tset { top: calc(var(--st) + 14px); right: calc(var(--sr) + 14px); }
   .logo { width: 40vw; margin-right: 46vw; }

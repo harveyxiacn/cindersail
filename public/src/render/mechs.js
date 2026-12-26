@@ -1,9 +1,11 @@
-// 26 台帆机的外形。24 台从工具和器物长出来，另两台按公开拼装说明书的结构重建：完美突击与扎古。
+// 64 台机体外形：24 台原创帆机、完美突击与扎古，以及按公开说明书重建的 38 台 SEED／SEED Destiny 机体。
 // 单位：米，正面朝 +z，脚底 y=0，高约 12。颜色键：a 主体 b 自家色 d 墨 m 金属 s 帆（会发热） g 玻璃
 import { Kit } from './geo.js';
 import { lantern } from './lantern.js';
 import { snowRig, observatory } from './instruments.js';
 import { perfectStrike, zaku } from './strikers.js';
+import { buildSeedMech } from './seed.js';
+import { SEED_PROFILES } from '../../../shared/seed.js';
 const S = [1, -1], N = (s) => (s > 0 ? 'L' : 'R'), H = Math.PI / 2;
 
 // —— 可复用的四肢 ——
@@ -277,5 +279,6 @@ const M = {
     k.node('tail', 'torso', 0, -4.4, 0).strut([0, 0, 0], [0, -1.5, 0], 0.2, 'd', { r2: 0.03 }); k.mz(0, 6.4, 3);
   },
 };
+for (const p of SEED_PROFILES) M[p.id] = (k) => buildSeedMech(k, p.id);
 export const buildMech = (id, pal, fine = false) => { const k = new Kit(pal); k.fine = fine; (M[id] || M.dengxin)(k); const r = k.build(); r.tape = k.tape || 0; r.slides = k.slides || []; return r; };
 export const MECH_IDS = Object.keys(M);

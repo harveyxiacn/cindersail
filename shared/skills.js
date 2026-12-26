@@ -1,6 +1,7 @@
-// 26 个机体技
+// 原有 26 台机体技 + SEED 系的通用机体技（按 skill.k 分派）
 import { dsin, dcos, datan2, TAU } from './math.js';
 import { T, dist, ev, isFoe, hit, power, heal, blast, partPos, stagger } from './kernel.js';
+import { FRAMES } from './frames.js';
 import { cancelOrange } from './attacks.js';
 
 const allies = (B, u) => B.units.filter((v) => v.alive && v.kind === 'frame' && v.team === u.team);
@@ -15,6 +16,17 @@ export function stamp(B, u, t, n) {
 
 export function useSkill(B, u, t) {
   ev(B, 'skill', { id: u.id, f: u.f });
+  const kind = FRAMES[u.f]?.skill?.k;
+  if (kind) {
+    switch (kind) {
+      case 'allout': u.b.allout = T(8); u.cdH = 0; u.b.pierceArm = T(8); break;
+      case 'phase': u.b.brace = T(8); u.sh = Math.max(u.sh, Math.round(u.mhp * 0.35)); u.shT = T(8); u.heat = Math.max(0, u.heat - 20); break;
+      case 'mirage': u.b.stealth = T(8); u.b.noheat = T(8); u.v.sneak = 0; u.cdD = 0; for (const v of B.units) if (v.tgt === u.id) v.tgt = 0; break;
+      case 'jet': u.b.blaze = T(8); u.b.thresh = T(8); u.cdD = 0; break;
+      case 'burst': u.b.allout = T(8); u.cdH = 0; u.b.sort = T(8); break;
+    }
+    return;
+  }
   switch (u.f) {
     case 'dengxin': { const s = Math.max(0, Math.min(60, u.heat - 5)); u.heat -= s; u.v.store = s; break; }
     case 'shuange': u.b.share = T(8); break;

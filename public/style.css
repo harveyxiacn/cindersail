@@ -75,7 +75,7 @@ kbd { font: 600 12px/1 var(--num); padding: 3px 6px; border: 1px solid var(--lin
   position: absolute; inset: 0; isolation: isolate; display: flex; flex-direction: column;
   justify-content: safe center; padding: max(16px,var(--st)) 0 var(--sb) calc(8vw + var(--sl));
   gap: clamp(22px, 5vh, 60px); overflow: auto; touch-action: pan-y;
-  background: #0b1828 url('./dengxin.webp') 55% top / cover no-repeat;
+  background: #0b1828 url('./cover.webp') 55% top / cover no-repeat;
 }
 .title::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg,#050d1b96, #07101e55 30%, transparent 55%); }
 .logo, .enter { width: var(--width); }

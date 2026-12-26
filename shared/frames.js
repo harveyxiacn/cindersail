@@ -1,3 +1,4 @@
+import { SEED_PROFILES, SEED_SKILLS } from './seed.js';
 // 机体、驾驶者。数值单位：pow = 攻击力倍数，距离 = 米，时间 = 秒。
 export const ROLES = {
   strike: { n: '突击', d: '贴近、爆发，长期停在炽区', atk: 1.05, hp: 1.0, spd: 1.1, part: 1.0, keep: 20 },
@@ -123,6 +124,12 @@ export const FRAMES = {
     light: L('shock', 2, 0.28, { rng: 44 }), heavy: H('slam', 'shock', 2.6, { rad: 10.5, poise: 36, wind: 0.8 }), melee: 1.12,
     skill: { n: '烈焰推进', cd: 16, d: '点燃背包：8 秒内移动 +35%，动作产热减半，命中的部位会松脱。' } },
 };
+for (const p of SEED_PROFILES) {
+  const sk = SEED_SKILLS[p.skill];
+  FRAMES[p.id] = { n: p.n, vol: 1, role: p.role, rig: 'biped', get: { init: 1 }, from: p.from, sail: p.sail,
+    light: L(...p.light), heavy: H(...p.heavy), melee: p.melee,
+    skill: { n: p.sk || sk.n, cd: sk.cd, d: sk.d, k: p.skill } };
+}
 export const FRAME_IDS = Object.keys(FRAMES);
 
 // 驾驶者的“习惯”：三种打法里都生效

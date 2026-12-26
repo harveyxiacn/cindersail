@@ -72,7 +72,9 @@ test('GLB 保留姿态、父子节点与材质，动画访问器不越界', () =
       assert.equal(doc.accessors[input].count,doc.accessors[output].count);
       assert.equal(doc.accessors[output].type,target.path==='rotation'?'VEC4':'VEC3');
     }
-    assert.deepEqual(doc.animations.map(a=>a.name),['Sails','Assembly'],id);
+    const names = doc.animations.map(a=>a.name);
+    assert.ok(names.includes('Assembly'), id);
+    assert.ok(names.every((n) => n === 'Sails' || n === 'Assembly'), id);
     assert.deepEqual(Object.values(m.parts).map(p=>p.matrixWorld.toArray()),before);
     m.dispose();
   }

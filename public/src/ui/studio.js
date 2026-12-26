@@ -16,7 +16,25 @@ export function inspect(id) {
   const sail=slider('展帆',84), split=slider('分解',0);
   const spin = h('button.chip',{onclick:()=>setSpin(!studio.spin)},'自动旋转');
   const setSpin = active => { studio.spin=active; spin.classList.toggle('on',active); spin.setAttribute('aria-pressed',String(active)); };
-  const reset = () => { studio.reset(); setSpin(false); sail.value=84; split.value=0; };
+  const buildBtn = h('button.chip',{title:'按说明书分件顺序逐件组装',onclick:()=>togglePlay('build')},'组装回放');
+  const actBtn = h('button.chip',{title:'循环预览待机、步行、射击、近战与受击动作',onclick:()=>togglePlay('action')},'动作演示');
+  const play = h('div.kit-play',{hidden:''});
+  const syncPlay = () => {
+    const mode = studio.playing;
+    play.hidden = !mode; if (!mode) play.textContent = '';
+    for (const [b, k] of [[buildBtn,'build'],[actBtn,'action']]) {
+      b.classList.toggle('on', mode === k); b.setAttribute('aria-pressed', String(mode === k));
+    }
+  };
+  const togglePlay = kind => {
+    if (studio.playing === kind) { studio.stopPlay(); return; }
+    split.value = 0; setSpin(false);
+    if (kind === 'build') studio.startBuild(); else studio.startAction();
+    syncPlay();
+  };
+  studio.onPlayEnd = () => syncPlay();
+  studio.onTick = (mode, label) => { play.hidden = false; play.textContent = (mode === 'build' ? '组装 · ' : '动作 · ') + label; };
+  const reset = () => { studio.reset(); setSpin(false); sail.value=84; split.value=0; syncPlay(); };
   const load = delta => {
     index=(index+delta+FRAME_IDS.length)%FRAME_IDS.length;
     const id=FRAME_IDS[index], data=FRAMES[id];
@@ -26,6 +44,9 @@ export function inspect(id) {
     kind.textContent=ROLES[data.role].n+'  ·  '+data.sail;
     bio.textContent=data.from;
     setSpin(false); sail.value=84; split.value=0;
+    buildBtn.hidden = !(studio.model?.kit?.skeletal);
+    actBtn.hidden = !(studio.model?.kit?.motion);
+    syncPlay();
   };
   const turn = (y,p=.1) => { setSpin(false); studio.yaw=y; studio.pitch=p; studio.panX=studio.panY=0; studio.dirty=true; };
   const zoom = factor => { studio.zoom=limit(studio.zoom*factor,.55,5); studio.dirty=true; };
@@ -42,8 +63,8 @@ export function inspect(id) {
     h('div.kit-zoom',h('button',{'aria-label':'放大',onclick:()=>zoom(1.2)},'＋'),h('button',{'aria-label':'缩小',onclick:()=>zoom(1/1.2)},'−')),
     help, h('footer',h('div.kit-options',
       h('button.chip',{onclick:()=>turn(0)},'正面'),h('button.chip',{onclick:()=>turn(Math.PI)},'背面'),
-      spin,h('button.chip',{onclick:reset},'复位')),
-      h('div.kit-sliders',h('label','展帆',sail),h('label','分解',split))));
+      spin,buildBtn,actBtn,h('button.chip',{onclick:reset},'复位')),
+      h('div.kit-sliders',h('label','展帆',sail),h('label','分解',split))), play);
   const points = new Map(), span=() => {const [a,b]=points.values();return Math.hypot(a.x-b.x,a.y-b.y);};
   view.oncontextmenu=e=>e.preventDefault();
   view.onwheel=e=>{e.preventDefault(); zoom(Math.exp(-e.deltaY*.0015));};
@@ -74,6 +95,7 @@ export function inspect(id) {
     if(e.key==='-') zoom(1/1.2);
   };
   dialog.onclose=()=>{
+    studio.onPlayEnd = studio.onTick = null;
     G.studio=null; studio.dispose(); dialog.remove();
     document.body.classList.remove('inspecting');
   };

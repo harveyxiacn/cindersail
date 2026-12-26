@@ -127,6 +127,23 @@ void main(){
   finalColor=vec4(c*(1.-.41*dot(uv0-.5,uv0-.5))+.009*(noise-.5),1.);
 }`;
 
+// 动作演示的循环脚本：按秒播放，at 以 30 Hz 战斗帧计。
+const CLIPS = [
+  { name: '待机', act: '', dur: 1.5 },
+  { name: '步行', act: '', dur: 1.9, spd: 0.62 },
+  { name: '主炮', act: 'light', dur: 0.6, ad: 12 },
+  { name: '重炮', act: 'heavy', dur: 1.25, ad: 33, hw: 18 },
+  { name: '近战一', act: 'melee', dur: 0.85, ad: 18, combo: 0 },
+  { name: '近战二', act: 'melee', dur: 0.85, ad: 18, combo: 1 },
+  { name: '近战三', act: 'melee', dur: 1.0, ad: 20, combo: 2 },
+  { name: '机体技', act: 'skill', dur: 0.7, ad: 15 },
+  { name: '冲刺', act: 'dash', dur: 0.6, ad: 9 },
+  { name: '展帆散热', act: 'vent', dur: 1.25, ad: 9999 },
+  { name: '受击反冲', act: '', dur: 0.8, ad: 27, stag: 1 },
+  { name: '过热', act: 'over', dur: 1.15, ad: 105 },
+];
+const CLIP_TOTAL = CLIPS.reduce((s, c) => s + c.dur, 0);
+
 export class Studio {
   constructor(E) {
     this.E = E;
@@ -148,9 +165,11 @@ export class Studio {
     this.post = new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:vsQuad,fragmentShader:compose,depthTest:false,depthWrite:false,
       uniforms:{...shadowU,tColor:{value:null},tData:{value:null},center:V(),eyeDir:V(),rightDir:V(),upDir:V(),
         extent:{value:new THREE.Vector2()},px:{value:new THREE.Vector2()},showAO:{value:E.type===THREE.HalfFloatType?1:0}}});
-
+    this.playing = ''; this.build = 0; this.buildT = 0; this.actionT = 0;
+    this.onPlayEnd = null; this.onTick = null;
   }
   load(id, accent) {
+    if (this.playing) { this.playing = ''; this.onPlayEnd?.(''); }
     this.model?.dispose();
     this.model = new Assembly(id,this.material,accent);
     this.scene.add(this.model.root);
@@ -160,9 +179,24 @@ export class Studio {
     this.spin = false; this.yaw = .48; this.pitch = .183; this.zoom = 1; this.panX = this.panY = 0;
     this.pose(.84,0);
   }
+  stopPlay(restore = true) {
+    if (!this.playing) return;
+    const was = this.playing;
+    this.playing = '';
+    if (restore && this.model) this.model.pose(this.open, this.split);
+    this.dirty = true;
+    this.onPlayEnd?.(was);
+  }
   pose(open,split) {
+    if (this.playing) this.stopPlay(false);
+    this._shape(open, split);
+  }
+  _shape(open, split) {
     this.split=split; this.open=open;
     this.model.pose(open,split);
+    this.measure();
+  }
+  measure() {
     const box = new THREE.Box3().setFromObject(this.model.root,true);
     this.size = box.getSize(new THREE.Vector3());
     this.mid = box.getCenter(new THREE.Vector3());
@@ -181,6 +215,33 @@ export class Studio {
     this.width=2*Math.sqrt(radius2);
     this.shadowDirty = this.dirty = true;
   }
+  startBuild() {
+    if (!this.model) return;
+    if (this.playing) this.stopPlay(false);
+    this._shape(this.open, 0);
+    this.build = 0; this.buildT = 0; this.playing = 'build';
+    this.model.pose(this.open, 0, 0);
+    this.dirty = true;
+    this.onTick?.('build', this.model.stageAt(0));
+  }
+  startAction() {
+    if (!this.model?.kit?.motion) return;
+    if (this.playing) this.stopPlay(false);
+    this._shape(this.open, 0);
+    this.playing = 'action'; this.actionT = 0;
+    this.model.phase = 0; this.model.driver.spin = 0;
+    this.dirty = true;
+    this._advanceAction(0);
+  }
+  _advanceAction(dt) {
+    this.actionT += dt;
+    let t = this.actionT % CLIP_TOTAL, i = 0;
+    while (i < CLIPS.length - 1 && t >= CLIPS[i].dur) { t -= CLIPS[i].dur; i++; }
+    const clip = CLIPS[i], local = Math.min(t, clip.dur);
+    const at = Math.min(local * 30, clip.ad || 18);
+    this.model.applyMotion(clip.act, at, clip.ad || clip.dur * 30, clip, this.open, dt);
+    this.onTick?.('action', clip.name);
+  }
   resize() {
     const E = this.E;
     this.w = E.w; this.h = E.h;
@@ -194,9 +255,18 @@ export class Studio {
   }
   frame(dt) {
     if(this.w!==this.E.w || this.h!==this.E.h) this.resize();
-    if(!this.dirty && !this.spin) return;
+    if(!this.dirty && !this.spin && !this.playing) return;
     const r=this.E.r, c=this.cam, u=this.post.uniforms;
     if (this.spin) this.yaw+=dt*.36;
+    if (this.playing === 'build') {
+      this.buildT = Math.min(1, this.buildT + dt / 3.2);
+      this.build = this.buildT;
+      this.model.pose(this.open, 0, this.build);
+      this.onTick?.('build', this.model.stageAt(this.build));
+      if (this.buildT >= 1) { this.playing = ''; this.onPlayEnd?.('build'); }
+    } else if (this.playing === 'action') {
+      this._advanceAction(dt);
+    }
     const yaw=this.yaw, pitch=this.pitch;
     const dir = u.eyeDir.value.set(Math.sin(yaw)*Math.cos(pitch), Math.sin(pitch), Math.cos(yaw)*Math.cos(pitch));
     const right = u.rightDir.value.set(Math.cos(yaw),0,-Math.sin(yaw)), up=u.upDir.value.crossVectors(dir,right);
@@ -222,6 +292,7 @@ export class Studio {
     this.dirty=false;
   }
   dispose() {
+    this.playing = ''; this.onPlayEnd = this.onTick = null;
     this.model?.dispose(); this.material.dispose(); this.post.dispose(); this.depth.dispose();
     this.map.dispose(); this.rt?.dispose();
   }

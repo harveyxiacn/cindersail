@@ -94,6 +94,8 @@
 
 `render/studio.js` 与战役共用 WebGL 上下文。打开检视时暂停夜原渲染，使用独立的正交相机、阴影贴图和材质反射。支持半浮点渲染目标时合成屏幕空间环境光遮蔽。相机、模型和窗口均未改变时跳过绘制，退出时释放检视资源。
 
+`assembly.js` 的 `pose(open, split, build)` 支持 `build` 从 0 到 1 按节点创建顺序逐件滑入；`stageAt(t)` 把进度映射到当前说明书的装配阶段。动作演示由 `studio.js` 的循环脚本驱动，`assembly.js` 的 `applyMotion()` 用轻量驱动壳调用与战斗相同的 `motions.js`（`perfect` / `zaku`），并同步切换 `kit.swaps` 里的手持与收纳武器。演示时仍复用静态包围盒与相机，不重新采样全部顶点。
+
 `render/glb.js` 按材质和节点输出自包含的 glTF 2.0 二进制文件。坐标为右手系，Y 轴朝上，单位米。活动关节由父子变换驱动，保留硬边法线和金属度、粗糙度、自发光颜色。`Sails` 和 `Assembly` 独立采样姿态，结束后回到导出时的状态。运行 `node tools/models.mjs` 可在 `tests/out/models/` 生成整套 64 台的文件。
 
 没有用 WebGPU：到 2026 年底它的覆盖率还不到九成，而这种画面 WebGL 2 完全够用。

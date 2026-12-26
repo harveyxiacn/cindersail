@@ -39,12 +39,53 @@ export function equipped(p) { return SLOT_IDS.map((s) => p.items.find((i) => i.i
 // 构件的等级效力不超过自身等级 +2，避免越级掉落滚雪球
 export function statsOf(p, swap) {
   let items = equipped(p); if (swap) items = items.map((it, i) => (SLOT_IDS[i] === swap.slot ? swap : it));
-  const { k, sets } = sumPerks(items); let atk = atkBase(p.lv) * 0.3, hp = atkBase(p.lv) * 0.46;
-  for (const it of items) if (it) { const v = itemPower({ ...it, lv: Math.min(it.lv, p.lv + 2) }, atkBase); if (SLOTS[it.slot].main === 'atk') atk += v; else hp += v; }
+  return statsForItems(p, items);
+}
+const mainValue = (p, it) => itemPower({ ...it, lv: Math.min(it.lv, p.lv + 2) }, atkBase);
+function statsForItems(p, items, values) {
+  const { k, sets } = sumPerks(items, values ? Object.create(null) : {}), base = atkBase(p.lv);
+  let atk = base * 0.3, hp = base * 0.46;
+  for (const it of items) if (it) { const v = values ? values.get(it) : mainValue(p, it); if (SLOTS[it.slot].main === 'atk') atk += v; else hp += v; }
   atk *= 1 + (k.atkP || 0); hp *= 12 * (1 + (k.hpP || 0));
   const power = Math.round(atk * (1 + 0.5 * ((k.lightP || 0) + (k.heavyP || 0) + (k.dmgP || 0)) + (k.blazeP || 0)) + hp / 12 / (1 - Math.min(0.5, k.def || 0)));
   return { atk, hp, def: k.def || 0, k, sets, power };
 }
+// 单件提升可能小于失去的套装加成。同步试换同工坊的两件，保留战力更高的方案。
+// 每轮只接受严格提升，至多六轮。客户端预览和服务器穿戴使用相同的顺序。
+export function recommendGear(p) {
+  const values = new Map(p.items.map(it => [it, mainValue(p, it)]));
+  let items = equipped(p), power = statsForItems(p, items, values).power;
+  const groups = SLOT_IDS.map((slot) => p.items.filter((it) => it.slot === slot));
+  for (let pass = 0; pass < SLOT_IDS.length; pass++) {
+    let next = items;
+    const trial = [...items];
+    const consider = () => {
+      const stats = statsForItems(p, trial, values);
+      if (stats.power > power) { power = stats.power; next = [...trial]; }
+    };
+    for (let i = 0; i < groups.length; i++) {
+      for (const a of groups[i]) {
+        if (a === items[i]) continue;
+        trial[i] = a;
+        consider();
+        if (a.relic) continue;
+        for (let j = i + 1; j < groups.length; j++) {
+          for (const b of groups[j]) {
+            if (b === items[j] || b.relic || a.maker !== b.maker) continue;
+            trial[j] = b;
+            consider();
+          }
+          trial[j] = items[j];
+        }
+      }
+      trial[i] = items[i];
+    }
+    if (next === items) break;
+    items = next;
+  }
+  return { items, stats: statsForItems(p, items) };
+}
+
 export const stagePower = (lv) => Math.round(atkBase(lv) * 2.1);
 export function squadSpecs(p, drv = 2) {
   const s = statsOf(p);
@@ -89,7 +130,7 @@ export const BAG = 120;
 const rollR = (R, bonus = 0) => { const x = R() * 100 - bonus; return x < 1.2 ? 5 : x < 7 ? 4 : x < 24 ? 3 : x < 58 ? 2 : 1; };
 
 // 一场战斗的收益。lit 点亮；first 首通；res = { win, kills, broken, t }
-export function settle(p, stage, res, { lit, first, R }) {
+export function settle(p, stage, res, { lit, first, R, squad = p.squad }) {
   const out = { win: res.win, lit, first, xp: 0, coin: 0, steel: 0, ember: 0, pages: 0, mats: {}, items: [], frames: [], pilots: [], bps: [], up: 0, over: 0 };
   if (!res.win) { p.stat.lose++; out.xp = Math.round(8 * (lit ? 1 : UNLIT)); out.up = gainXp(p, out.xp); return out; }
   const over = Math.max(0, p.lv - stage.lv), fall = Math.max(0.15, 1 - Math.max(0, over - 4) * 0.06), big = stage.kind === 'boss' ? 1.4 : ['mini', 'fleet', 'sat'].includes(stage.kind) ? 1.2 : 1, m = big * (lit ? 1 : UNLIT) + (first ? 3 : 0), res2 = 1 + ROOMS.furnace.v(roomLv(p, 'furnace'));
@@ -110,13 +151,13 @@ export function settle(p, stage, res, { lit, first, R }) {
     if (stage.kind === 'boss' && !p.bps['relic.' + stage.waves[0][0][0]]) { const b = 'relic.' + stage.waves[0][0][0]; p.bps[b] = 1; out.bps.push(b); }
   }
   apply(p, out); p.stat.win++; for (const k in res.kills) p.stat.kill += res.kills[k];
-  for (const f of p.squad) if (p.frames[f]) p.frames[f].n++;
+  for (const f of squad) if (p.frames[f]) p.frames[f].n++;
   return out;
 }
 export function apply(p, g) {
   p.coin += g.coin || 0; p.steel += g.steel || 0; p.ember += g.ember || 0; p.pages += g.pages || 0;
   for (const k in g.mats || {}) p.mats[k] = (p.mats[k] || 0) + g.mats[k];
-  for (const it of g.items || []) { if (p.items.length < BAG) p.items.push(it); else { const s = salvageGain(it); p.steel += s.steel; p.ember += s.ember; g.over = (g.over || 0) + 1; } }
+  for (const it of g.items || []) { if (p.items.length < BAG) p.items.push(it); else { const s = salvageGain(it); p.steel += s.steel; p.ember += s.ember; g.steel = (g.steel || 0) + s.steel; g.ember = (g.ember || 0) + s.ember; g.over = (g.over || 0) + 1; } }
   if (g.xp) g.up = gainXp(p, g.xp);
 }
 
@@ -126,11 +167,12 @@ export function regenGlow(p, now) { const cap = glowCap(p), h = (now - p.glowAt)
 // 每个“单位”相当于一场点亮的战斗；界面预估和实际结算用同一个速率
 export function offlineRate(p) {
   const st = STAGE[p.route] && cleared(p, p.route) ? STAGE[p.route] : null, lv = st ? st.lv : 1;
+  if (!st) return { stage: '', lv, xp: 0, coin: 0, steel: 0, ember: 0 };
   const m = 1 + ROOMS.mirror.v(roomLv(p, 'mirror')), res = 1 + ROOMS.furnace.v(roomLv(p, 'furnace')), fall = Math.max(0.3, 1 - Math.max(0, p.lv - lv - 6) * 0.05);
   return { stage: st?.id || '', lv, xp: 100 * m * fall, coin: coinUnit(lv) * m, steel: 10 * m * res, ember: 0.6 * m * res };
 }
 export function offlineSum(p, now) {
-  const real = Math.max(0, (now - p.offAt) / 3600e3), h = Math.min(real, OFFLINE.cap), n = offUnits(h), r = offlineRate(p);
+  const r = offlineRate(p), real = r.stage ? Math.max(0, (now - p.offAt) / 3600e3) : 0, h = Math.min(real, OFFLINE.cap), n = offUnits(h);
   return { h, real, stage: r.stage, lv: r.lv, xp: Math.round(r.xp * n), coin: Math.round(r.coin * n), steel: Math.round(r.steel * n), ember: Math.round(r.ember * n), box: Math.floor(h / OFFLINE.box) };
 }
 export function settleOffline(p, now, R) {

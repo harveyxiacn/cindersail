@@ -12,7 +12,7 @@ import { openStory } from './story.js';
 let vol = 0, sel = '';
 export function map(id) {
   const p = S.p; if (id && STAGE[id]) { sel = id; vol = STAGE[id].vol; } if (!vol) { const f = frontier(p); sel = f.id; vol = f.vol; }
-  G.night.squad(p.squad); G.night.place(vol); G.night.look('map'); show(list(), detail(), { cls: 'maps' }); peek(); if (id && phone()) document.querySelector('.side').classList.add('open');
+  G.night.place(vol); G.night.squad(p.squad); G.night.look('map'); show(list(), detail(), { cls: 'maps' }); peek(); if (id && phone()) document.querySelector('.side').classList.add('open');
 }
 const peek = () => requestAnimationFrame(() => document.querySelector('.vols .on')?.scrollIntoView?.({ block: 'nearest', inline: 'center' }));
 function list() {
@@ -29,6 +29,6 @@ function detail() {
     h('div.foes', foesOf(st).map((f) => h('span' + (f.mob ? '' : '.big'), f.name, f.n > 1 && h('i', '×' + f.n), h('em', f.arm)))),
     gifts.length > 0 && !c && h('p.gift', h('b', '首次通关'), gifts.join('，')),
     ok ? [modePick(), h('label.lit', lit, h('span', '点亮这场战斗', h('i', can ? `用 ${GLOW.cost} 余辉（现有 ${p.glow}/${glowCap(p)}），掉构件，收益三倍` : '余辉不够，先不点亮也能打'))), h('div.row', h('button.btn.pri.big', { onclick: () => G.play(sel, { lit: lit.checked, mode: getMode() }) }, '出击'), STORY[st.id] && (c || STORY[st.id].a) && h('button.btn', { onclick: () => openStory(st.id, c) }, '看剧情')),
-      c && h('div.row', h('button.btn.sm', { disabled: !n, onclick: () => sweep(1) }, '快速放映一次'), n > 1 && h('button.btn.sm', { onclick: () => sweep(n) }, `放映 ${n} 次`), p.route === sel ? h('span.note', '离线正在放映这里') : h('button.btn.sm', { onclick: async () => { try { const r = await api('route', { stage: sel }); toast('离线时会反复放映 ' + sel); if (r.off) G.ui.offline(r.off); setSide(detail(), true); } catch (e) { toast(e.message, 1); } } }, '离线放映这里')),
+      c && h('div.row', h('button.btn.sm', { disabled: !n, onclick: () => sweep(1) }, '快速放映一次'), n > 1 && h('button.btn.sm', { onclick: () => sweep(n) }, `放映 ${n} 次`), p.route === sel && p.routePinned ? h('span.note', '已固定离线放映') : h('button.btn.sm', { onclick: async () => { try { const r = await api('route', { stage: sel }); toast('离线时会反复放映 ' + sel); if (r.off) G.ui.offline(r.off); setSide(detail(), true); } catch (e) { toast(e.message, 1); } } }, p.route === sel ? '固定离线放映' : '离线放映这里')),
       c && h('p.note', '快速放映由服务器按你的战术卡实际打一遍，输了不扣余辉。')] : h('p.note', '先通关前一关。'));
 }

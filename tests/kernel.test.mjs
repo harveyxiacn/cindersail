@@ -37,7 +37,7 @@ test('三种打法混用的记录能原样重放', () => {
 test('自带三角函数的误差', () => { let m = 0; for (let i = -4000; i < 4000; i++) { const a = i * 0.0037; m = Math.max(m, Math.abs(dsin(a) - Math.sin(a)), Math.abs(dcos(a) - Math.cos(a)), Math.abs(datan2(Math.sin(a), Math.cos(a)) - Math.atan2(Math.sin(a), Math.cos(a)))); } assert.ok(m < 1e-5, String(m)); });
 
 test('关卡、敌人、机体、驾驶者互相引用都有效', () => {
-  assert.equal(STAGES.length, 48); assert.equal(FRAME_IDS.length, 24); assert.equal(RAID_IDS.length, 8);
+  assert.equal(STAGES.length, 48); assert.equal(FRAME_IDS.length, 26); assert.equal(RAID_IDS.length, 8);
   for (const s of STAGES) { assert.ok(KINDS[s.kind] && VOLUMES[s.vol - 1], s.id); for (const w of s.waves) for (const [id, n] of w) assert.ok(defOf(id)?.n && n > 0, s.id + ' ' + id); }
   for (const f of FRAME_IDS) { const g = FRAMES[f].get; assert.ok(ROLES[FRAMES[f].role] && (g.init || g.pages || STAGE[g.stage]), f); } for (const p in PILOTS) assert.ok(!PILOTS[p].need || STAGE[PILOTS[p].need], p); for (const b of RAID_IDS) assert.ok(BOSSES[b].tip && RELICS[b], b);
   assert.equal(new Set(Object.values(PILOTS).map((p) => p.seal)).size, Object.keys(PILOTS).length, '印章重复');
@@ -49,7 +49,11 @@ test('每一关都有简介、战前和战后剧情，说话人有效', () => {
 test('标题字体包含界面上要用的全部字', () => { const have = new Set(readFileSync(new URL('../tools/chars.txt', import.meta.url), 'utf8')), miss = [...chars].filter((c) => !have.has(c)); assert.equal(miss.join(''), '', '缺字，请重新运行 tools/fonts.py'); });
 
 test('离线收益：不到 3 分钟不清零，24 小时封顶，后半段减半', () => {
-  const p = E.newProfile('甲'); p.offAt = 1e12; assert.equal(E.settleOffline(p, 1e12 + 60e3, () => 0.5), null); assert.equal(p.offAt, 1e12);
+  const p = E.newProfile('甲'); p.offAt = 1e12;
+  assert.equal(E.settleOffline(p, 1e12 + 86400e3, () => 0.5), null);
+  assert.equal(E.offlineSum(p, 1e12 + 86400e3).box, 0);
+  p.clear['1-1'] = 1; p.route = '1-1';
+  assert.equal(E.settleOffline(p, 1e12 + 60e3, () => 0.5), null); assert.equal(p.offAt, 1e12);
   assert.ok(Math.abs(E.offUnits(12) - 8) < 1e-9); assert.ok(Math.abs(E.offUnits(24) - 12) < 1e-9); assert.equal(E.offUnits(24), E.offUnits(99)); const g = E.settleOffline(p, 1e12 + 30 * 3600e3, () => 0.5); assert.equal(g.box, 3); assert.equal(g.items.length, 3); assert.equal(p.offAt, 1e12 + 30 * 3600e3);
 });
 test('战术卡清洗：不认识的字段一律丢掉', () => {

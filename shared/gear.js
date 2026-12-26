@@ -57,12 +57,12 @@ export function itemPower(it, atkBase) {
   const mid = atkBase(it.lv);
   return mid * SLOTS[it.slot].w * RARITY[it.r].m * (1 + it.plus * 0.03) * (it.relic ? 1.08 : 1);
 }
-export function sumPerks(items) {
-  const k = {}, add = (o, m = 1) => { for (const x in o) k[x] = (k[x] || 0) + o[x] * m; };
+export function sumPerks(items, k = {}) {
+  const add = (o) => { for (const x in o) k[x] = (k[x] || 0) + o[x]; };
   const sets = {};
   for (const it of items) {
     if (!it) continue;
-    for (const [a, q] of it.affix || []) add({ [a]: AFFIX[a][1] }, q);
+    for (const [a, q] of it.affix || []) k[a] = (k[a] || 0) + AFFIX[a][1] * q;
     if (it.craft != null) add(CRAFT[it.slot][it.craft][2]);
     if (it.relic) add(RELICS[it.relic].k); else sets[it.maker] = (sets[it.maker] || 0) + 1;
   }

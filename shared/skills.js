@@ -1,4 +1,4 @@
-// 24 个机体技
+// 26 个机体技
 import { dsin, dcos, datan2, TAU } from './math.js';
 import { T, dist, ev, isFoe, hit, power, heal, blast, partPos, stagger } from './kernel.js';
 import { cancelOrange } from './attacks.js';
@@ -46,6 +46,8 @@ export function useSkill(B, u, t) {
     case 'shouye': for (const f of allies(B, u)) if (f.act !== 'over') { f.heat = 75; f.b.lamp = T(6); f.b.noheat = Math.max(f.b.noheat || 0, T(1)); } break;
     case 'qiongzhuan': wall(B, u, 3, 10, 0.9, 12); u.sh = Math.round(u.mhp * 0.15 + Math.min(u.v.taken * 0.3, u.mhp * 0.15)); u.shT = T(8); u.v.taken = 0; break;
     case 'yanxing': u.heat = 0; u.b.noheat = T(5); break;
+    case 'wanmei': u.b.allout = T(8); u.cdH = 0; u.b.pierceArm = T(8); break;
+    case 'zaku': u.b.blaze = T(8); u.b.thresh = T(8); u.cdD = 0; break;
   }
 }
 export function skillTick() {}

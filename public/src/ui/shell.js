@@ -37,7 +37,7 @@ let n = 0; function tick() { for (const f of ticks) f(); if (++n % 60 === 0 && S
 export function show(left, right, o = {}) {
   ticks.clear(); el.dataset.screen = G.screen; bar(); main.hidden = !left; side.hidden = !right || (o.flow && phone()); main.className = 'pane' + (o.wide ? ' wide' : '') + (o.cls ? ' ' + o.cls : ''); side.className = 'side';
   if (left) { fill(main, left, o.flow && phone() ? right : null); main.scrollTop = 0; } else fill(main); if (right && !(o.flow && phone())) fill(side, h('button.x', { 'aria-label': '关闭', onclick: closeSide }, '×'), right); else fill(side);
-  requestAnimationFrame(fit);
+  if (left) fit(); else requestAnimationFrame(fit);
 }
 export const setSide = (c, open) => { if (!el) return; side.hidden = !c; fill(side, h('button.x', { 'aria-label': '关闭', onclick: closeSide }, '×'), c); if (open) side.classList.add('open'); side.scrollTop = 0; requestAnimationFrame(fit); };
 export const closeSide = () => side.classList.remove('open');
@@ -45,7 +45,7 @@ export const setMain = (c) => { const y = main.scrollTop; fill(main, c); main.sc
 // 告诉 3D 场景哪块是空的
 export function fit() {
   if (!el || !G.night) return; const W = innerWidth, H = innerHeight, m = main.hidden ? null : main.getBoundingClientRect(), s = side.hidden ? null : side.getBoundingClientRect(); let l = 0, t = 56, r = W, b = H - 60;
-  if (phone()) { if (m && m.top > 120) b = m.top; } else { if (m) l = m.right; if (s) r = s.left; if (r - l < 240) { l = 0; r = W; } }
+  if (phone()) { t = 100; if (m && m.top > 120) b = m.top; } else { if (m) l = m.right; if (s) r = s.left; if (r - l < 160) { l = 0; r = W; } }
   const home = el.querySelector('.home')?.getBoundingClientRect(); if (home) { if (phone()) b = home.top; else l = home.right; } G.night.free(l, t, r, Math.max(t + 120, b));
 }
 addEventListener('resize', () => requestAnimationFrame(fit));

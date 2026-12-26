@@ -114,12 +114,20 @@ export const FRAMES = {
     from: '一张几乎看不见机身的黑色圆盘', sail: '全黑圆帆，展开会遮住背后的光',
     light: L('shock', 1, 0.56), heavy: H('beam', 'shock', 3.0, { w: 3 }), melee: 1.1, invert: true,
     skill: { n: '无光', cd: 16, d: '热量归零，5 秒内不再升温。这台机体冷区伤害 +30%，炽区 -10%。' } },
+  wanmei: { n: '完美突击', vol: 1, role: 'strike', rig: 'biped', get: { init: 1 },
+    from: '完美突击（Grand Slam 装备型），三套突击背包同时挂载', sail: 'Aile 飞翼与肩部飞弹荚',
+    light: L('ray', 2, 0.3, { rng: 52, spread: 0.03 }), heavy: H('beam', 'ray', 3.2, { rng: 74, w: 2.2, wind: 0.72 }), melee: 1.24,
+    skill: { n: '全装突击', cd: 18, d: '展开全部三套背包，8 秒内伤害 +18%，重炮立即就绪，攻击无视装甲克制。' } },
+  zaku: { n: '扎古', vol: 1, role: 'bulwark', rig: 'biped', get: { init: 1 },
+    from: '烈焰扎古幻影／勇士，左肩带刺肩盾，背包是一对飞弹翼', sail: '烈焰背包的飞弹翼',
+    light: L('shock', 2, 0.28, { rng: 44 }), heavy: H('slam', 'shock', 2.6, { rad: 10.5, poise: 36, wind: 0.8 }), melee: 1.12,
+    skill: { n: '烈焰推进', cd: 16, d: '点燃背包：8 秒内移动 +35%，动作产热减半，命中的部位会松脱。' } },
 };
 export const FRAME_IDS = Object.keys(FRAMES);
 
 // 驾驶者的“习惯”：三种打法里都生效
 export const PILOTS = {
-  songli: { n: '宋沥', seal: '沥', vol: 1, d: '修灯工，51 岁。记得每一盏灯坏过几次。', hab: '数灯', hd: '每次进入炽区后的 2 秒内不再升温。', k: { firstBlaze: 2 } },
+  songli: { n: '宋沥', seal: '沥', vol: 1, d: '修灯工，51 岁。记得每一盏灯坏过几次。', hab: '数灯', hd: '进入炽区后 2 秒内不再升温，间隔 9 秒。', k: { firstBlaze: 2 } },
   abo: { n: '阿钵', seal: '钵', vol: 1, d: '宋沥的学徒，随身带着账本，什么都记。', hab: '记账', hd: '队友展帆时，自己也降温 10 点。', k: { echoVent: 10 } },
   peijiuheng: { n: '裴九衡', seal: '衡', vol: 1, d: '灯行税灯使。礼貌，算得很清楚。', hab: '定额', hd: '敌方灼烧无法把自己推过 90 点热量。', k: { capScorch: 90 }, need: '1-5' },
   wenrensu: { n: '闻人素', seal: '素', vol: 2, d: '失聪的海图师，用手掌听声音。', hab: '掌听', hd: '受到的预兆类伤害 -12%。', k: { hazDef: 0.12 }, need: '2-1' },

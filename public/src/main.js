@@ -40,12 +40,12 @@ const lights = () => S.p && api('plain').then((r) => G.night?.setLights(r.lights
 G.play = async (id, o = {}) => {
   if (busy) return; busy = true; const st = STAGE[id], first = !cleared(S.p, id), opt = { lit: o.lit ?? store.get('lit', true), mode: o.mode ?? store.get('mode', 0) };
   try {
-    const r = await api('battle/start', { stage: id, lit: opt.lit, drv: opt.mode }); if (first && !(o.seen === id)) await story.before(id); await curtain(true);
+    const r = await api('battle/start', { stage: id, lit: opt.lit, drv: opt.mode }); if (first && o.seen !== id) await story.before(id); await curtain(true);
     await G.battle({ init: r.init, title: `${st.id} ${st.n}`, mode: opt.mode, onQuit: async (s) => { s.done = 1; await curtain(true); api('battle/finish', { id: r.id, log: [], quit: 1 }).catch(() => {}); G.end(); curtain(false); }, onEnd: (e) => settle(e) });
     const settle = async (e) => {
       let q; try { q = await api('battle/finish', { id: r.id, log: e.log }, { wait: 60000 }); } catch (x) { if (x.code === 400) { toast(x.message, 1); G.end(); return; } modal('结算没有送到', h('p', x.message + '。战斗记录还在，可以重试。'), [['放弃', () => G.end()], ['重试', () => settle(e), 'pri']], { sticky: 1 }); return; }
       if (q.res.win && q.gain.first) await story.after(id);
-      result.result(st, q, { opt: { ...opt, seen: id }, close: () => { G.end(); } });
+      result.result(st, q, { opt: { ...opt, mode: G.sess.mode, seen: id }, close: () => { G.end(); } });
     };
   } catch (e) { toast(e.message, 1); curtain(false); if (G.sess?.done) G.end(); else if (!G.night && !G.sess) { newNight(); G.go('home'); } else if (!shell.mounted() && !G.sess) G.go('home'); } finally { busy = false; }
 };
@@ -57,7 +57,7 @@ async function begin(r, fresh) {
 }
 let last = performance.now(), skip = 0;
 function loop(t) {
-  requestAnimationFrame(loop); const dt = Math.min(0.1, (t - last) / 1000); if (G.sess) { last = t; G.sess.update(dt); } else if (G.night) { if (++skip % 2 && G.E.mobile && dt < 0.03) return; last = t; G.night.frame(dt); } else last = t;
+  requestAnimationFrame(loop); const dt = Math.min(0.1, (t - last) / 1000); if (G.studio) { last = t; G.studio.frame(dt); } else if (G.sess) { last = t; G.sess.update(dt); } else if (G.night && S.p) { if (++skip % 2 && G.E.mobile && dt < 0.03) return; last = t; G.night.frame(dt); } else last = t;
 }
 async function boot() {
   try { G.E = window.__E = new Engine($('gl'), opts().quality); } catch (e) { console.error(e); $('boot').textContent = '这个浏览器开不了 WebGL 2。换一个新版的 Chrome、Edge、Firefox 或 Safari 试试。'; return; }

@@ -28,12 +28,16 @@ export class Session {
   // —— 打法与机体切换 ——
   setMode(m) {
     if (m === this.mode || this.done) return; this.mode = m; this.entry([this.B.t, 'd', this.me, m]); if (!this.coop) for (const u of this.squad()) if (u.id !== this.me) { const d = m === 1 && this.all ? 1 : 2; if (u.drv !== d) this.entry([this.B.t, 'd', u.id, d]); }
-    this.last = ''; this.frozen = false; this.sel = null; this.view.ghost = this.fore = null; if (m !== 0 && document.pointerLockElement) document.exitPointerLock?.(); this.view.rig.set(['hand', 'macro', 'show'][m]); if (m !== 2) this.speed = 1; this.aim(true); this.hud.mode(); sfx('ui2'); store.set('mode', m);
+    this.input.reset(); this.lyq = -1; this.last = ''; this.frozen = false; this.sel = this.clicked = this.mv = null; this.view.ghost = this.fore = null; if (m !== 0 && document.pointerLockElement) document.exitPointerLock?.(); this.view.rig.set(['hand', 'macro', 'show'][m]); if (m !== 2) this.speed = 1; this.aim(true); this.hud.mode(); sfx('ui2'); if (!this.o.trial) store.set('mode', m);
   }
-  setAll(v) { this.all = v; store.set('all', v); if (this.mode === 1 && !this.coop) for (const u of this.squad()) if (u.id !== this.me) this.entry([this.B.t, 'd', u.id, v ? 1 : 2]); this.hud.mode(); }
+  setAll(v) { this.all = v; if (!this.o.trial) store.set('all', v); if (this.mode === 1 && !this.coop) for (const u of this.squad()) if (u.id !== this.me) this.entry([this.B.t, 'd', u.id, v ? 1 : 2]); this.hud.mode(); }
   take(id) {
     if (this.coop || id === this.me || this.done) return; const n = byId(this.B, id), o = this.u; if (!n || !n.alive) return; if (this.mode !== 2) { if (o) this.entry([this.B.t, 'd', o.id, this.mode === 1 && this.all ? 1 : 2]); this.entry([this.B.t, 'd', id, this.mode]); }
-    this.me = id; this.view.me = id; this.last = ''; this.sel = null; this.aim(true); this.hud.mode(); sfx('ui');
+    this.me = id; this.view.me = id; this.last = ''; this.lyq = -1;
+    this.sel = this.clicked = this.mv = this.view.ghost = this.fore = null;
+    this.aim(true);
+    if (this.frozen) { this.frozen = false; this.freeze('切换机体'); }
+    this.hud.mode(); sfx('ui');
   }
   down(u) { if (u.id !== this.me || this.coop) return; const n = this.squad().find((f) => f.alive && f.id !== u.id); if (n) { this.hud.banner('换到「' + this.hud.nameOf(n) + '」'); this.take(n.id); } }
   // —— 目标 ——
@@ -50,11 +54,11 @@ export class Session {
     else { if (n && n <= 3) { const f = this.squad()[n - 1]; if (f) this.take(f.id); return; } if (this.mode === 0) { if (c === 'Space') this.layer(1); if (c === 'ControlLeft' || c === 'KeyZ') this.layer(-1); } else if (c === 'Space') this.pause(true); }
   }
   layer(d) { const u = this.u; if (!u) return; const l = Math.max(0, Math.min(2, (this.lyq >= 0 ? this.lyq : u.layer) + d)); this.lyq = l; sfx('ui'); }
-  pause(v) { if (this.coop) return this.hud.menu(true); this.paused = v; if (v && document.pointerLockElement) document.exitPointerLock?.(); this.hud.menu(v); }
+  pause(v) { if (this.coop) return this.hud.menu(true); this.paused = v; if (v) { this.input.reset(); this.lyq = -1; } if (v && document.pointerLockElement) document.exitPointerLock?.(); this.hud.menu(v); }
   // —— 定格 ——
   need() { return this.coop ? [] : this.squad().filter((u) => u.alive && u.drv === 1 && !u.ord && u.act !== 'over'); }
   hot(u) { const B = this.B; if (danger(B, u, u.x, u.z, layerOf(u), T(1.1)) * B.refHp > 0.035 * u.mhp) return '预兆即将命中'; if (orangeFoe(B, u) && u.cdH <= T(0.4)) return '橙色预兆：用重炮可以打断'; if (u.heat >= 80 && !u.b.noheat) return '热量 ' + Math.round(u.heat) + '，快过热了'; if (u.cdH <= 0 && u.heat < 73) return '重炮就绪'; if (u.cdS <= 0) return '机体技就绪'; const t = byId(B, this.tgt); if (!t || !t.alive) return '目标已倒下，选新目标'; return ''; }
-  freeze(why) { if (this.frozen) return; this.frozen = true; this.reason = why; this.aim(); const u = this.u, C = fork(this.B), cu = byId(C, this.me); cu.drv = 2; cu.ord = null; decide(C, cu); this.sug = cu.ord ? cu.ord.k : 'press'; this.sel = this.sug; if (u && !this.tgt) this.aim(true); this.preview(); this.hud.tray(); sfx('freeze'); }
+  freeze(why) { if (this.frozen) return; this.frozen = true; this.clicked = this.mv = null; this.reason = why; this.aim(); const u = this.u, C = fork(this.B), cu = byId(C, this.me); cu.drv = 2; cu.ord = null; decide(C, cu); this.sug = cu.ord ? cu.ord.k : 'press'; this.sel = this.sug; if (u && !this.tgt) this.aim(true); this.preview(); this.hud.tray(); sfx('freeze'); }
   opts(k) { return k === 'move' ? { tgt: this.tgt, part: this.part, x: this.mv?.x, z: this.mv?.z, ly: this.mv?.ly ?? -1 } : { tgt: this.tgt, part: this.part, a: k === 'vent' ? 40 : 88 }; }
   preview() {
     this.view.ghost = null; this.fore = null; const u = this.u; if (this.mode !== 1 || !this.sel || !u || (!this.frozen && !this.coop)) { this.hud.tray(); return; } if (this.sel === 'move' && !this.mv) { const s = safeSpot(this.B, u, T(1.4)); this.mv = { x: s.x, z: s.z, ly: s.l }; }
@@ -83,7 +87,7 @@ export class Session {
     if (this.coop) { if (this.mode === 0 && B.status === 'run') this.hand(); const lag = this.srvT - B.t; this.acc += lag > 40 ? Math.min(90, lag - 8) * DT : dt * (lag > 8 ? 1.6 : 1); let n = 0; /* 落后超过一秒多就按实际差距追，不受帧率限制 */ while (this.acc >= DT && B.t < this.srvT && B.status === 'run' && n++ < 90) { while (this.q.length && this.q[0][0] <= B.t) { const e = this.q.shift(); applyEntry(B, this.cmds, e); if (e[1] === 'x' || e[1] === 'j') this.frames = this.squad(); } this.tick(); if (this.hash && this.hash[0] === B.t) { if (this.hash[1] !== hashState(B) && !this.desync) { this.desync = 1; this.net.send({ k: 'sync' }); } this.hash = null; } this.acc -= DT; sim += DT; } if (this.acc > DT) this.acc = DT; }
     else if (!this.paused && B.status === 'run') {
       const slow = v.slow > 0 ? ((v.slow -= dt), 0.25) : 1; this.acc += dt * this.speed * slow; let n = 0;
-      while (this.acc >= DT && B.status === 'run' && n++ < 14) { if (this.mode === 0) this.hand(); if (this.mode === 1 || this.all) { if (this.frozen || this.gate()) { this.acc = Math.min(this.acc, DT * 0.99); break; } } this.tick(); this.acc -= DT; sim += DT; } if (this.acc > DT) this.acc = DT;
+      while (this.acc >= DT && B.status === 'run' && n++ < 14) { if (this.mode === 0) this.hand(); if (this.mode === 1) { if (this.frozen || this.gate()) { this.acc = Math.min(this.acc, DT * 0.99); break; } } this.tick(); this.acc -= DT; sim += DT; } if (this.acc > DT) this.acc = DT;
     }
     v.sel = this.mode === 2 ? 0 : this.tgt; v.part = this.mode === 2 ? undefined : this.part; if (B.status !== 'run') { this.endT = (this.endT || 0) + dt; if (!this.done && !this.coop && this.endT > 1.5) this.finish(); sim = dt * 0.35; }
     v.frame(dt, Math.min(1, this.acc / DT), this.frozen || this.paused ? 0 : B.status === 'run' ? dt * this.speed : sim); this.hud.frame(dt);

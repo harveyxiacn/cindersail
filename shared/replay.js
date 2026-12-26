@@ -34,7 +34,7 @@ export function replay(init, log, maxTicks = 24000) {
   while (B.status === 'run' && B.t < maxTicks) {
     while (i < log.length && log[i][0] <= B.t) { applyEntry(B, cmds, log[i]); i++; }
     // 定格打法下没有指令时，时间不会前进；记录里缺指令就视为中断
-    if (!init.coop && B.units.some((u) => u.kind === 'frame' && u.alive && u.drv === 1 && !u.ord && u.act !== 'over') && i >= log.length) break;
+    if (!init.coop && i >= log.length && B.units.some(u => u.alive && u.team !== 0) && B.units.some((u) => u.kind === 'frame' && u.alive && u.drv === 1 && !u.ord && u.act !== 'over')) break;
     step(B, cmds);
   }
   return { win: B.status === 'win', status: B.status, why: B.why, t: B.t, kills: B.kills, broken: B.broken, downs: B.downs, dmg: B.dmg, taken: B.taken };

@@ -15,3 +15,38 @@ test('打造、强化、拆解、图纸', async () => { await call('test', { do:
 test('传入原型上的名字一律拒绝，存档不受影响', async () => { const a = (await call('me')).p; for (const k of ['__proto__', 'constructor']) for (const [n, b] of [['battle/start', { stage: k }], ['battle/sweep', { stage: k }], ['route', { stage: k }], ['room', { id: k }], ['frame', { f: k }], ['card', { f: k, card: { rules: [{ c: 'always', o: 'press' }] } }], ['blueprint', { bp: k }], ['craft', { bp: k }], ['squad', { squad: ['dengxin', 'shuange', k] }]]) assert.equal((await call(n, b)).s, 400, n + ' ' + k); const s = await call('squad', { squad: ['dengxin', 'shuange', 'cetian'], pilots: ['__proto__', 'abo', ''] }); assert.deepEqual(s.p.pilots, ['', 'abo', '']); const z = (await call('me')).p; for (const k of ['coin', 'steel', 'pages']) assert.ok(Number.isFinite(z[k]) && z[k] >= a[k], k); });
 test('快速放映', async () => { const g = (await call('me')).p.glow; const r = await call('battle/sweep', { stage: '1-1', n: 3 }); assert.equal(r.sum.runs, 3); assert.equal(r.p.glow, g - 6 * r.sum.wins); });
 test('离线 8 小时', async () => { const r = await call('test', { do: 'offline' }); assert.ok(r.off && r.off.h > 7.9 && r.off.box === 1 && r.off.xp > 300); });
+
+test('空续灯码不能意外新建存档，试驾不能作为战役结算', async () => {
+  assert.equal((await call('session',{code:''},'')).s,401);
+  assert.equal((await call('battle/start',{stage:'trial'})).s,400);
+});
+test('定格缺少后续指令时，不能将未结束的战斗计为战败或获取战录', async () => {
+  const start = await call('battle/start',{stage:'1-1',lit:true,drv:1});
+  const end = await call('battle/finish',{id:start.id,log:[]});
+  assert.equal(end.s,400);
+  const {p} = await call('me');
+  for (const k of ['stat','xp','lv','glow']) assert.deepEqual(p[k],start.p[k]);
+});
+test('撤退不消耗余辉、不计战败、不发战录，记录不能重用', async () => {
+  const start = await call('battle/start',{stage:'1-1',lit:true});
+  const end = await call('battle/finish',{id:start.id,quit:1});
+  assert.ok(end.res.quit);
+  for (const k of ['stat','glow','xp','lv','frames']) assert.deepEqual(end.p[k],start.p[k]);
+  assert.equal((await call('battle/finish',{id:start.id})).s,400);
+});
+test('首领构件遵循第十件保底且能选择工艺',async () => {
+  await call('test',{do:'stages'});
+  let {p} = await call('test',{do:'mats'});
+  while ((p.crafts || 0) % 10 !== 9) {
+    const r = await call('craft',{bp:'lamp.blade'});
+    assert.ok(r.item); p = r.p;
+  }
+  const r = await call('craft',{bp:'relic.wumian',craft:1});
+  assert.equal(r.item.r,5); assert.equal(r.item.craft,1);
+});
+test('固定放映路线并恢复自动选择进度最远的一关',async () => {
+  const r = await call('route',{stage:'1-1'});
+  assert.equal(r.p.routePinned,true);
+  const a = await call('route',{auto:true});
+  assert.equal(a.p.route,'8-5'); assert.equal(a.p.routePinned,false);
+});

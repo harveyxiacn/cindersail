@@ -1,6 +1,9 @@
-// 24 台帆机的外形。每一台都从一件工具或器物长出来：灯架、秤、测深钟、绞车、臼炮、打谷连枷……
+// 26 台帆机的外形。24 台从工具和器物长出来，另两台按公开拼装说明书的结构重建：完美突击与扎古。
 // 单位：米，正面朝 +z，脚底 y=0，高约 12。颜色键：a 主体 b 自家色 d 墨 m 金属 s 帆（会发热） g 玻璃
 import { Kit } from './geo.js';
+import { lantern } from './lantern.js';
+import { snowRig, observatory } from './instruments.js';
+import { perfectStrike, zaku } from './strikers.js';
 const S = [1, -1], N = (s) => (s > 0 ? 'L' : 'R'), H = Math.PI / 2;
 
 // —— 可复用的四肢 ——
@@ -43,18 +46,7 @@ const ringXY = (k, R, r, c, o = {}) => k.ring(R, r, c, { rx: H, ...o });
 
 const M = {
   // 灯芯：高脚灯架，胸口一盏玻璃灯，伞形灯罩当头，背后两片折叶灯罩帆
-  dengxin(k) {
-    stilt(k, { hip: 5.4, sp: 0.85, up: 2.6, lo: 2.8, r: 0.26 });
-    k.on('root').cyl(0.9, 0.6, 0.6, 'd', { y: 5.4, n: 10 }).cyl(1.35, 1.0, 0.3, 'b', { y: 5.85, n: 12 });
-    k.node('torso', 'root', 0, 6, 0).cyl(0.86, 0.86, 2.2, 's', { y: 1.3, n: 12, glow: 1 }).cyl(1.3, 1.3, 0.3, 'a', { y: 0.15, n: 12 }).cyl(1.36, 1.36, 0.34, 'a', { y: 2.55, n: 12 });
-    for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.283 + 0.52; k.strut([Math.sin(a) * 1.2, 0.2, Math.cos(a) * 1.2], [Math.sin(a) * 1.2, 2.5, Math.cos(a) * 1.2], 0.09, 'd', { n: 5 }); }
-    k.box(4.2, 0.42, 0.7, 'b', { y: 2.95 }).box(1.2, 1.5, 0.6, 'd', { y: 1.6, z: -1.35 });
-    k.node('head', 'torso', 0, 3.1, 0).lathe([[1.95, 0], [2.0, 0.16], [1.1, 0.8], [0.62, 1.05], [0.5, 1.5], [0.2, 1.62], [0, 1.62]], 'a', { n: 14 }).cyl(0.42, 0.5, 0.2, 's', { y: 0.02, n: 10, glow: 0.7 }); ringXY(k, 0.34, 0.08, 'd', { y: 1.95, n: 12 });
-    arm(k, -1, { x: 2.1, y: 2.9, u: 2.0, f: 1.4, r: 0.22, pad: 0.8, hand: (q) => { q.cyl(0.32, 0.32, 1.3, 'd', { z: 1.6, rx: H, n: 8 }); barrel(q, 0, 0, 2.1, 3.6, 0.15, 'a'); q.cyl(0.1, 0.26, 0.5, 's', { z: 6.1, rx: H, glow: 1, n: 8 }); } });
-    arm(k, 1, { x: 2.1, y: 2.9, u: 2.0, f: 1.6, r: 0.22, pad: 0.8, hand: (q) => q.strut([0, 0, 1.6], [0, 0, 2.6], 0.12, 'd').ring(0.42, 0.11, 'a', { z: 3.0, arc: 4.6, a0: -0.8, rz: H, n: 12 }) });
-    k.each(S, (s) => k.node('sail' + N(s), 'torso', s * 0.55, 2.7, -1.35).pleat([0, -2.6], [s * 1.8, -3.2], [0, 0.9], [s * 3.4, 1.6], 5, 0.22, 's', {}).strut([0, -2.7, 0], [0, 1.1, 0], 0.14, 'd').sail('sail' + N(s), 'y', s * 1.35, s * 0.32, [0.42, 1, 1]));
-    k.mz(-2.4, 6.9, 7);
-  },
+  dengxin(k) { lantern(k, false); },
   // 霜轭：四足挽具架，肩上一道大轭弓，背脊立着一排竖帆
   shuange(k) {
     quadLegs(k, { y: 4.6, x: 1.75, z: 2.7, up: 2.0, lo: 2.6, r: 0.4, foot: 'ski' });
@@ -62,6 +54,7 @@ const M = {
     ringXY(k, 2.75, 0.3, 'b', { y: 0.4, z: 3.0, a0: -1.9, arc: 3.8, n: 16 }); k.each(S, (s) => k.ball(0.45, 'd', { x: s * 2.6, y: -0.45, z: 3.0 }).strut([s * 2.6, -0.45, 3.0], [s * 1.4, -0.3, -2.8], 0.12, 'd'));
     k.node('head', 'torso', 0, 0.5, 3.4).hull([[0, 0.7, 0.6, 0], [1.4, 0.55, 0.42, -0.25], [2.1, 0.25, 0.2, -0.5]], 'a', { sq: 0.8 }).box(1.9, 0.18, 1.1, 'd', { y: -0.75, z: 1.4, t: [0.4, 0.5] }).box(0.9, 0.16, 0.2, 's', { y: 0.2, z: 1.05, glow: 0.8 });
     for (let i = 0; i < 5; i++) { const h = [1.9, 2.7, 3.1, 2.6, 1.8][i]; k.node('sail' + i, 'torso', 0, 1.15, 1.9 - i * 1.1).plate([[-0.7, 0], [0.7, 0], [1.05, h * 0.55], [0.55, h], [-0.55, h], [-1.05, h * 0.55]], 0.13, 's', { glow: 1 }).strut([0, 0, 0], [0, h + 0.25, 0], 0.12, 'd').box(1.7, 0.22, 0.24, 'd', { y: 0.05 }).sail('sail' + i, 'x', -1.05, 0.05 + (i - 2) * -0.14); }
+    snowRig(k);
     k.mz(0, 5, 6);
   },
   // 量火：天平。立柱身体，横梁双臂，两只秤盘就是帆
@@ -257,19 +250,11 @@ const M = {
     A.forEach((a, i) => { const b = a + 1.047, P = (q, r) => [Math.sin(q) * r, Math.cos(q) * r]; const [x1, z1] = P(a + 0.12, 1.25), [x2, z2] = P(a + 1.97, 1.25), [x3, z3] = P(a + 0.3, 2.4), [x4, z4] = P(a + 1.8, 2.4); k.node('sail' + i, 'root', 0, 6.4, 0).pleat([x3, -3.6, z3], [x4, -3.6, z4], [x1, 0, z1], [x2, 0, z2], 6, 0.0, 's', { rib: 0.05 }).sail('sail' + i, b, 0.0, 0.32, [0.86, 0.8, 0.86]); });
     k.node('torso', 'root', 0, 7.8, 0).box(0.55, 2.6, 0.9, 'a', { x: 1.15, y: 1.3 }).box(0.55, 2.6, 0.9, 'a', { x: -1.15, y: 1.3 }).box(2.8, 0.5, 1.2, 'b', { y: 0.2 }).cyl(0.35, 0.35, 0.3, 's', { x: 0.0, y: 0.35, z: 0.62, rx: H, glow: 0.8, n: 10 });
     k.node('gun', 'torso', 0, 2.0, 0).cyl(0.62, 0.62, 2.6, 'd', { rz: H, n: 10 }).cyl(1.25, 1.25, 0.18, 'm', { rz: H, x: -1.55, n: 20 }).ring(1.25, 0.1, 'd', { rz: H, x: -1.6, n: 20 }).cyl(0.55, 0.42, 3.4, 'a', { rx: H, z: 1.0, n: 12 }).cyl(0.72, 0.66, 0.9, 'b', { rx: H, z: 3.0, n: 12 }).cyl(0.52, 0.52, 0.16, 's', { rx: H, z: 3.46, glow: 0.9, n: 12 }).cyl(0.34, 0.34, 1.2, 'd', { rx: H, z: -1.2, n: 10 });
+    observatory(k);
     k.mz(0, 9.8, 4);
   },
   // 守夜：灯芯的后继机，胸口换成整座灯室，四面护板展开成帆
-  shouye(k) {
-    block(k, { hip: 5.0, sp: 1.15, up: 2.2, lo: 2.8, w: 1.05 });
-    k.on('root').cyl(1.3, 1.1, 0.9, 'd', { y: 5.0, n: 10 });
-    k.node('torso', 'root', 0, 5.6, 0).cyl(1.9, 1.7, 0.4, 'a', { y: 0.1, n: 8 }).cyl(1.15, 1.15, 2.4, 's', { y: 1.5, n: 12, glow: 1 }); for (let i = 0; i < 8; i++) { const a = (i / 8) * 6.283 + 0.39; k.strut([Math.sin(a) * 1.55, 0.2, Math.cos(a) * 1.55], [Math.sin(a) * 1.55, 2.8, Math.cos(a) * 1.55], 0.1, 'd', { n: 5 }); } k.cyl(1.75, 1.75, 0.36, 'b', { y: 2.85, n: 8 }); for (const r of [0.5, 0.85, 1.15]) ringXY(k, r, 0.07, 'a', { y: 1.5, z: 1.35 - r * 0.2, n: 16 });
-    k.ring(2.15, 0.07, 'd', { y: 0.75, n: 18 }); for (let i = 0; i < 10; i++) { const a = (i / 10) * 6.283; k.strut([Math.sin(a) * 2.0, 0.15, Math.cos(a) * 2.0], [Math.sin(a) * 2.15, 0.75, Math.cos(a) * 2.15], 0.05, 'd', { n: 4 }); }
-    k.node('head', 'torso', 0, 3.0, 0).lathe([[1.95, 0], [1.9, 0.3], [1.3, 1.0], [0.5, 1.35], [0.35, 1.7], [0, 1.8]], 'a', { n: 14 }).ball(0.34, 'b', { y: 2.0 }).cyl(0.06, 0.06, 1.1, 'd', { y: 2.7, n: 5 });
-    arm(k, -1, { x: 2.4, y: 2.6, u: 2.2, f: 1.9, r: 0.34, pad: 1, hand: (q) => { q.cyl(0.62, 0.5, 1.6, 'b', { z: 2.2, rx: H, n: 12 }); barrel(q, 0, 0, 2.9, 2.4, 0.3, 'a'); q.cyl(0.32, 0.32, 0.2, 's', { z: 5.75, rx: H, glow: 1, n: 10 }); } }); arm(k, 1, { x: 2.4, y: 2.6, u: 2.2, f: 2.0, r: 0.34, hand: (q) => q.box(0.4, 2.7, 1.9, 'a', { x: 0.55, z: 1.8, t: [1, 0.8] }).box(0.3, 1.9, 0.2, 'd', { x: 0.8, z: 1.8 }) });
-    for (let i = 0; i < 4; i++) { const a = i * H + 0.785; k.node('sail' + i, 'torso', Math.sin(a) * 1.75, 2.7, Math.cos(a) * 1.75).plate([[-0.95, 0], [0.95, 0], [1.25, -2.0], [0.7, -2.9], [-0.7, -2.9], [-1.25, -2.0]], 0.13, 's', { ry: a, glow: 1 }).plate([[-0.3, -0.2], [0.3, -0.2], [0.3, -2.5], [-0.3, -2.5]], 0.24, 'b', { ry: a }).sail('sail' + i, a, 0.05, -1.35); }
-    k.mz(-2.8, 6.5, 6);
-  },
+  shouye(k) { lantern(k, true); },
   // 穹砖：从穹顶上取下的六边形砌块，砖缝里透着光
   qiongzhuan(k) {
     const hex = (r, d, c, o) => k.cyl(r, r, d, c, { rx: H, n: 6, tw: 0, ...o });
@@ -279,6 +264,10 @@ const M = {
     k.node('tail', 'torso', 0, -4.3, -0.2); hex(0.8, 0.9, 'a'); k.node('head', 'torso', 0, 4.4, -0.1); hex(0.7, 0.9, 'b'); hex(0.35, 0.2, 's', { z: 0.5, glow: 0.9 });
     k.mz(0, 6, 3);
   },
+  // 完美突击：白蓝红配色，Aile 飞翼、Agni 脉冲炮与飞弹荚同时挂载
+  wanmei(k) { perfectStrike(k); },
+  // 扎古：橄榄绿装甲、单眼、带刺肩盾与烈焰背包
+  zaku(k) { zaku(k); },
   // 掩星：一张黑色圆盘，机身几乎看不见，只有日冕一样的边
   yanxing(k) {
     k.node('torso', 'root', 0, 6.4, 0).lathe([[0, 0.55], [2.4, 0.5], [4.2, 0.22], [4.6, 0]], 'd', { rx: H, n: 28 }).lathe([[0, -0.4], [3.0, -0.3], [4.6, 0]], 'd', { rx: H, n: 28, two: 1 }); ringXY(k, 2.9, 0.06, 'b', { z: 0.46, n: 28, m: 3 }); ringXY(k, 1.5, 0.06, 'b', { z: 0.54, n: 24, m: 3 }); k.cyl(0.42, 0.42, 0.3, 'b', { rx: H, z: 0.62, n: 12 });
@@ -288,5 +277,5 @@ const M = {
     k.node('tail', 'torso', 0, -4.4, 0).strut([0, 0, 0], [0, -1.5, 0], 0.2, 'd', { r2: 0.03 }); k.mz(0, 6.4, 3);
   },
 };
-export const buildMech = (id, pal) => { const k = new Kit(pal); (M[id] || M.dengxin)(k); const r = k.build(); r.tape = k.tape || 0; r.slides = k.slides || []; return r; };
+export const buildMech = (id, pal, fine = false) => { const k = new Kit(pal); k.fine = fine; (M[id] || M.dengxin)(k); const r = k.build(); r.tape = k.tape || 0; r.slides = k.slides || []; return r; };
 export const MECH_IDS = Object.keys(M);

@@ -120,6 +120,7 @@ export function power(B, u, kind, pow) {
   if (B.st.rule === 'trace' && u.heat < 35) m += 0.12;
   if (B.st.rule === 'flip') m += layerOf(u) === 2 ? 0.15 : layerOf(u) === 0 ? -0.15 : 0;
   m += B.wit * 0.06;
+  if (u.b.allout) m += 0.18;
   let a = u.atk * pow * bandMul(u) * m;
   if (u.b.stealth && !u.v.sneak) { a *= 1.6; u.v.sneak = 1; }
   return a;
@@ -129,6 +130,7 @@ export function addHeat(B, u, h, scorch = false) {
   if (u.kind !== 'frame' || !u.alive || u.act === 'over') return;
   if (h > 0) {
     if (u.b.noheat && !scorch) return;
+    if (u.b.blaze && !scorch) h *= 0.5;
     if (u.b.noheat) h *= 0.5;
     h *= 1 + kv(u, 'heatGen');
     if (!u.b.share) for (const f of B.units) if (f.b.share && f.alive && f.team === u.team && f !== u && dist(f, u) < 30 && f.act !== 'over') { f.heat = Math.min(f.heat + h * 0.5, 96); h *= 0.5; break; }
@@ -359,7 +361,7 @@ function frameTick(B, u, c) {
   if (c.ly >= 0 && u.act !== 'over') u.layer = c.ly;
 
   const frozen = rule === 'cold' && u.heat < 20;
-  let mul = frozen ? 0.75 : 1; if (u.slow > 0) mul *= 0.6; if (u.b.gust) mul *= 1.4;
+  let mul = frozen ? 0.75 : 1; if (u.slow > 0) mul *= 0.6; if (u.b.gust) mul *= 1.4; if (u.b.blaze && mul > 0) mul *= 1.35;
   let yawWant = tgt ? datan2(tgt.x - u.x, tgt.z - u.z) : c.mx || c.mz ? datan2(c.mx, c.mz) : u.yaw;
 
   if (u.act) {
@@ -392,7 +394,7 @@ function frameTick(B, u, c) {
         if (u.heat >= HEAT.blaze) { const p = (u.heat - 55) * 0.032; ev(B, 'burst', { id: u.id, x: u.x, y: u.y, z: u.z, r: 17 }); blast(B, u, u.x, u.z, u.y, 17, power(B, u, 'burst', p), { kind: 'burst', type: 'ray', poise: 14, push: 16 }); }
         else ev(B, 'vent', { id: u.id });
         for (const f of B.units) if (f !== u && f.team === u.team && f.kind === 'frame' && kv(f, 'echoVent')) f.heat = Math.max(0, f.heat - kv(f, 'echoVent'));
-        if (kv(u, 'ventShield')) { u.sh = Math.max(u.sh, u.mhp * kv(u, 'ventShield')); u.shT = T(6); }
+        if (u.v.ventFrom >= HEAT.blaze && kv(u, 'ventShield')) { u.sh = Math.max(u.sh, u.mhp * kv(u, 'ventShield')); u.shT = T(6); }
       } else if (at > open) {
         let r = HEAT.vent * (1 + kv(u, 'ventP')) * (rule === 'wind' ? 1.25 : 1);
         u.heat = Math.max(0, u.heat - r * DT);

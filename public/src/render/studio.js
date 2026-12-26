@@ -1,0 +1,228 @@
+// 模型展台。复用游戏的 WebGL 上下文，独立相机和光照，静止时不重画。
+import { THREE } from './engine.js';
+import { Assembly } from './assembly.js';
+
+const shadow = /* glsl */`
+uniform mat4 lightVP;
+uniform sampler2D depthMap;
+float shade(vec3 p, float bias, float radius) {
+  vec3 v = (lightVP*vec4(p,1.)).xyz*.5+.5;
+  if(any(greaterThan(abs(v.xy-.5),vec2(.497)))) return 1.;
+  float a = 0.;
+  for(int i=-1; i<=1; ++i) for(int j=-1; j<=1; ++j) {
+    a += smoothstep(-.0006,.0006,texture(depthMap,v.xy+vec2(i,j)*radius).x - v.z + bias);
+  }
+  return a/9.;
+}`;
+const vs = /* glsl */`
+in vec3 tone, surface;
+in float glow;
+out vec3 world, n, base, spec;
+out float depth, heat;
+void main(){
+  vec4 p = modelViewMatrix*vec4(position,1.);
+  gl_Position = projectionMatrix*p;
+  world=(modelMatrix*vec4(position,1.)).xyz;
+  depth=-p.z;
+  n=normalize(normalMatrix*normal);
+  base=tone; spec=surface; heat=glow;
+}`;
+const fs = /* glsl */`
+layout(location=0) out vec4 color;
+layout(location=1) out vec4 dataOut;
+in vec3 world, n, base, spec;
+in float depth, heat;
+uniform vec3 sun;
+${shadow}
+// 柔光箱在喷漆钢板与裸露金属上产生不同宽度的反射。
+vec3 softbox(vec3 r, float blur) {
+  vec3 env = mix(vec3(.049,.053,.069),vec3(.22,.31,.45),r.y*.5+.5);
+  env += vec3(1.25,1.11,.99)*smoothstep(.7-blur,.98,r.y);
+  env += vec3(.82,1.19,1.8) * smoothstep(.87-blur,.996,dot(r, normalize(vec3(1.,.23,-.62))));
+  env += vec3(1.65,1.31,.97) * smoothstep(.93-blur,.993,dot(r, normalize(vec3(-1.,.23,.68))));
+  env += vec3(.88,.53,.27) * smoothstep(.94-blur,.996,dot(r, normalize(vec3(-.64,.02,-1.))));
+  return env;
+}
+void main(){
+  vec3 N=normalize(n)*(gl_FrontFacing ? 1. : -1.);
+  vec3 V=vec3(0.,0.,1.), L=mat3(viewMatrix)*sun;
+  float nv=max(.0,N.z), nl=max(0.,dot(N,L)), metal=spec.x, rough=spec.y;
+  vec3 albedo=pow(base,vec3(2.2));
+  vec3 F0=mix(vec3(.042),albedo,metal);
+  vec3 fresnel=F0+(1.-F0)*pow(1.-nv,5.);
+  float vis=shade(world,.00053+.00163*(1.-nl),.00059);
+  vec3 nw=N*mat3(viewMatrix);
+  vec3 amb=mix(vec3(.095,.093,.11),vec3(.43,.53,.7),.5+.5*nw.y);
+  vec3 diffuse=albedo*(1.-metal*.88)*(amb+vec3(1.46,1.29,1.15)*vis*nl);
+  float nh=max(0.,dot(N,normalize(L+V)));
+  float gloss=pow(nh,mix(160.,24.,rough))*7.;
+  vec3 c=diffuse+fresnel*(softbox(reflect(-V,N),rough*.28)+vis*gloss);
+  c+=vec3(.19,.44,.83)*pow(max(0.,dot(N,normalize(vec3(.84,.44,-.49)))),2.)*(1.-nv);
+  c+=vec3(.65,.27,.093)*pow(max(0.,dot(N,normalize(vec3(-.97,.26,-.47)))),3.);
+  c+=vec3(1.,.32,.035)*heat*.16;
+  c=mix(c,albedo*1.93+base*.04,spec.z*.92);
+  c=pow(c/(c+.62)*1.24,vec3(.485));
+  color=vec4(c,spec.z);
+  // 将深度的整数与小数分开，近看平面时半精度贴图也不易出现暗带。
+  dataOut=vec4(N.xy*.5+.5,fract(depth),floor(depth)/64.);
+}`;
+const vsQuad = 'out vec2 uv0; void main(){ uv0=uv; gl_Position=vec4(position.xy,0.,1.); }';
+const compose = /* glsl */`
+uniform sampler2D tColor, tData;
+uniform vec3 center, rightDir, upDir, eyeDir;
+uniform vec2 extent, px;
+uniform float showAO;
+in vec2 uv0;
+out vec4 finalColor;
+${shadow}
+float sq(float x){return x*x;}
+vec3 floorColor(vec2 uv) {
+  vec2 k=uv-.5;
+  vec3 c=vec3(.038,.059,.086)+vec3(.16,.216,.267)*exp(-4.2*dot(k,k));
+  if(eyeDir.y<=.005) return c;
+  vec3 q=center+rightDir*k.x*extent.x+upDir*k.y*extent.y;
+  vec3 p=q-eyeDir*((q.y+.025)/eyeDir.y);
+  float d=length(p.xz), fade=1.-smoothstep(8.,24.,d);
+  float line=max(.012, fwidth(d)*.55);
+  float rim=1.-smoothstep(line,line*2., min(abs(d-6.8),abs(d-7.12)));
+  float a=atan(p.z,p.x);
+  float tick=(1.-smoothstep(.015,.05,abs(fract(a*18./3.14159265+.5)-.5)))*step(6.56,d)*step(d,6.78);
+  float arc=step(.76,cos(4.*a))*step(6.85,d)*step(d,6.98);
+  vec3 floorC=vec3(.149,.188,.226)+vec3(.068,.093,.133)*exp(-sq(d*.14));
+  floorC+=vec3(.17,.22,.26)*rim+vec3(.8,.37,.086)*(arc+tick);
+  floorC*=.42+.58*smoothstep(0.,4.2,d);
+  if (d<13.) floorC*=.53+.47*shade(p,.00081,.0025);
+  return mix(c,floorC,fade*smoothstep(.02,.16,eyeDir.y));
+}
+void main(){
+  vec4 t=texture(tData,uv0);
+  vec3 c=floorColor(uv0);
+  float occ=0.;
+  if(t.a>.001){
+    vec4 base=texture(tColor,uv0);
+    vec2 norm=t.xy*2.-1.;
+    vec3 N=vec3(norm,sqrt(max(0.,1.-dot(norm,norm))));
+    if(showAO>.5) {
+      vec2 dir=vec2(1.,0.);
+      for(int j=0;j<16;j++){
+        float s=.035+.42*sq(float(j)/15.);
+        vec2 v=dir*s;
+        vec2 z=texture(tData,uv0+v/extent).ba;
+        vec3 l=vec3(v,dot(t.ba-z,vec2(1.,64.)));
+        float r=length(l);
+        occ+=max(0.,dot(N,l)/r-.089)*(1.-smoothstep(.1,.96,r));
+        dir=mat2(-.737,.675,-.675,-.737)*dir;
+      }
+    }
+    c=base.rgb*(1.-min(.59,occ*.096)*(1.-base.a));
+  }
+  vec3 glow=vec3(0.);
+  for(int i=0;i<8;i++){
+    vec2 dir=vec2(cos(float(i)*2.4),sin(float(i)*2.4));
+    vec4 g=texture(tColor,uv0+dir*px*(1.4+float(i)*1.6));
+    glow+=g.rgb*g.a;
+  }
+  c+=glow*.032;
+  float noise=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.545);
+  finalColor=vec4(c*(1.-.41*dot(uv0-.5,uv0-.5))+.009*(noise-.5),1.);
+}`;
+
+export class Studio {
+  constructor(E) {
+    this.E = E;
+    this.scene = new THREE.Scene();
+    this.cam = new THREE.OrthographicCamera(-8,8,8,-8,.1,64);
+    this.light = new THREE.OrthographicCamera(-15,15,15,-15,.5,58);
+    const sun = new THREE.Vector3(-.55,.89,.68).normalize();
+    this.light.position.copy(sun).multiplyScalar(28);
+    this.light.position.y += 7;
+    this.light.lookAt(0,7,0);
+    this.light.updateMatrixWorld();
+    const size = E.mobile ? 1024 : 2048;
+    this.map = new THREE.WebGLRenderTarget(size,size,{depthTexture:new THREE.DepthTexture(size,size)});
+    this.depth = new THREE.MeshBasicMaterial({side:THREE.DoubleSide, colorWrite:false});
+    const shadowU = {lightVP:{value:new THREE.Matrix4().multiplyMatrices(this.light.projectionMatrix,this.light.matrixWorldInverse)},depthMap:{value:this.map.depthTexture}};
+    this.material = new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:vs,fragmentShader:fs,
+      side:THREE.DoubleSide,uniforms:{sun:{value:sun},...shadowU}});
+    const V = () => ({value:new THREE.Vector3()});
+    this.post = new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:vsQuad,fragmentShader:compose,depthTest:false,depthWrite:false,
+      uniforms:{...shadowU,tColor:{value:null},tData:{value:null},center:V(),eyeDir:V(),rightDir:V(),upDir:V(),
+        extent:{value:new THREE.Vector2()},px:{value:new THREE.Vector2()},showAO:{value:E.type===THREE.HalfFloatType?1:0}}});
+
+  }
+  load(id, accent) {
+    this.model?.dispose();
+    this.model = new Assembly(id,this.material,accent);
+    this.scene.add(this.model.root);
+    this.reset();
+  }
+  reset() {
+    this.spin = false; this.yaw = .48; this.pitch = .183; this.zoom = 1; this.panX = this.panY = 0;
+    this.pose(.84,0);
+  }
+  pose(open,split) {
+    this.split=split; this.open=open;
+    this.model.pose(open,split);
+    const box = new THREE.Box3().setFromObject(this.model.root,true);
+    this.size = box.getSize(new THREE.Vector3());
+    this.mid = box.getCenter(new THREE.Vector3());
+    if (this.model.parts.breech) this.mid.x = this.mid.z = 0;
+    // 旋转时取外接圆柱的直径，避免手机竖屏把后掠帆尖裁掉。
+    const v=new THREE.Vector3();
+    let radius2=0;
+    this.model.root.traverse(obj=>{
+      if (!obj.isMesh) return;
+      const a=obj.geometry.attributes.position;
+      for(let i=0;i<a.count;i++) {
+        v.fromBufferAttribute(a,i).applyMatrix4(obj.matrixWorld).sub(this.mid);
+        radius2=Math.max(radius2,v.x*v.x+v.z*v.z);
+      }
+    });
+    this.width=2*Math.sqrt(radius2);
+    this.shadowDirty = this.dirty = true;
+  }
+  resize() {
+    const E = this.E;
+    this.w = E.w; this.h = E.h;
+    const scale = Math.min(E.mobile?1.55:1.65,Math.sqrt((E.mobile?1.65e6:3.3e6)/(E.w*E.h)));
+    const w = Math.round(E.w*scale), h = Math.round(E.h*scale);
+    this.rt?.dispose();
+    this.rt = new THREE.WebGLRenderTarget(w,h,{count:2,type:E.type});
+    const u = this.post.uniforms;
+    u.tColor.value=this.rt.textures[0]; u.tData.value=this.rt.textures[1]; u.px.value.set(1/w,1/h);
+    this.dirty = true;
+  }
+  frame(dt) {
+    if(this.w!==this.E.w || this.h!==this.E.h) this.resize();
+    if(!this.dirty && !this.spin) return;
+    const r=this.E.r, c=this.cam, u=this.post.uniforms;
+    if (this.spin) this.yaw+=dt*.36;
+    const yaw=this.yaw, pitch=this.pitch;
+    const dir = u.eyeDir.value.set(Math.sin(yaw)*Math.cos(pitch), Math.sin(pitch), Math.cos(yaw)*Math.cos(pitch));
+    const right = u.rightDir.value.set(Math.cos(yaw),0,-Math.sin(yaw)), up=u.upDir.value.crossVectors(dir,right);
+    const center = u.center.value.copy(this.mid).addScaledVector(right,this.panX).addScaledVector(up,this.panY);
+    const aspect = this.w/this.h, sz=this.size;
+    const portrait=this.w<=530 && this.h>510;
+    const free = this.h<510 ? .68 : portrait ? Math.max(.39,1-332/this.h) : this.w<=900 ? .69 : .772;
+    const height = Math.max((sz.y+sz.z*.11)/free, this.width*1.067/aspect, this.width*Math.abs(Math.sin(pitch))/free) / this.zoom;
+    if(portrait) center.addScaledVector(up,-height*40/this.h);
+    u.extent.value.set(height*aspect,height);
+    this.units=height/this.h;
+    c.left = -(c.right = height*aspect/2); c.bottom = -(c.top = height/2);
+    c.position.copy(center).addScaledVector(dir,32); c.lookAt(center); c.updateProjectionMatrix();
+    r.info.reset();
+    if(this.shadowDirty) {
+      this.scene.overrideMaterial=this.depth;
+      r.setRenderTarget(this.map); r.clear(); r.render(this.scene,this.light);
+      this.scene.overrideMaterial=null;
+      this.shadowDirty=false;
+    }
+    r.setRenderTarget(this.rt); r.setClearColor(0,0); r.clear(); r.render(this.scene,c);
+    this.E.pass(this.post,null);
+    this.dirty=false;
+  }
+  dispose() {
+    this.model?.dispose(); this.material.dispose(); this.post.dispose(); this.depth.dispose();
+    this.map.dispose(); this.rt?.dispose();
+  }
+}
